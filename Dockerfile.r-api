@@ -97,7 +97,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY --from=builder /usr/local/lib/R/site-library /usr/local/lib/R/site-library
 
 WORKDIR /app
-COPY R/plumber_v0322.R /app/plumber.R
+COPY R/api.R /app/plumber.R
 
 EXPOSE 8000
 

@@ -1,4 +1,4 @@
-# Dockerfile.python: Flask API for Digital Dissection Tool
+# Dockerfile.python-api: Python API for Digital Dissection Tool
 
 # Build stage 
 FROM python:3.12-slim AS builder
