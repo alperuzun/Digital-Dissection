@@ -1,0 +1,4416 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Prototype Processor</title>
+
+  <style>
+    /* Base Style */
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #837b7b;
+      margin: 0;
+      padding: 1rem;
+      height: 100vh;
+      box-sizing: border-box;
+      /* Grid line background */
+      background-image:
+        linear-gradient(rgba(255, 255, 255, 0.9) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255, 255, 255, 0.9) 1px, transparent 1px);
+      background-size: 80px 80px;
+      /* Glow from the sides */
+      box-shadow: inset 100px 0 40px -5px rgba(92, 122, 243, 0.28), 
+      inset -100px 0 40px -5px rgba(92, 122, 243, 0.28);
+    }
+
+    .main-container {
+      display: flex;
+      flex-direction: row;
+      height: calc(100vh - 2rem);
+      gap: 1rem;
+    }
+
+    /* Left Panel */
+    .left-panel {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-width: 400px;
+    }
+
+    /* Left panel tab bar - thin rectangles touching the line */
+    .left-panel-tab-bar {
+      display: flex;
+      flex-direction: row;
+      gap: 0.2rem;
+      padding: 2px 0.5rem 0 0.5rem;
+      background: transparent;
+      flex-shrink: 0;
+      align-items: flex-end;
+      min-height: 18px;
+      border-bottom: 1px solid #ccc;
+      box-sizing: border-box;
+    }
+
+    .left-tab-btn {
+      padding: 2px 8px 3px 8px;
+      font-size: 0.6rem;
+      font-weight: 600;
+      color: #fff;
+      background: #000;
+      border: none;
+      border-radius: 3px 3px 0 0;
+      cursor: pointer;
+      line-height: 1.2;
+      margin-bottom: -1px;
+    }
+
+    .left-tab-btn:hover {
+      background: #333;
+    }
+
+    .left-tab-btn.active {
+      background: #000;
+    }
+
+    .left-panel-tab-content {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .left-tab-page {
+      display: none;
+      flex: 1;
+      flex-direction: column;
+      min-height: 0;
+      overflow: hidden;
+      position: relative;
+    }
+
+    .left-tab-page.active {
+      display: flex;
+    }
+
+    .tissue-container {
+      flex: 1;
+      border: 1px solid #000;
+      background: #fff;
+      padding: 0;
+      box-sizing: border-box;
+      display: flex;
+      flex-direction: column;
+      overflow: visible;
+      min-height: 0;
+    }
+
+    .tissue-image-area {
+      flex: 1;
+      background: #fafafa;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 0;
+      border: 2px solid #000;
+      box-sizing: border-box;
+    }
+
+    .tissue-image-area,
+    .tissue-image-area #spatialPlot,
+    .tissue-image-area #freeHandCanvas {
+      cursor: url('scalpel-rotated.svg') 0 0, auto;
+    }
+
+    /* Floating ROI Status */
+    .floatingROI {
+        position: fixed;
+        top: 40px;
+        left: 20px;
+        width: 100px;
+        padding: 0.5rem 0.75rem;
+        background: rgba(255, 255, 255, 0.25);
+        border: 1px solid #ddd;
+        border-radius: 8px;
+        box-shadow: 0 6px 18px rgba(0, 0, 0, 0.05);
+        font-size: 0.65rem;
+        z-index: 1000;
+        display: flex;
+        flex-direction: column;
+        gap: 0.25rem;
+    }
+
+    .floating-roi-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        font-weight: 600;
+        font-size: 0.65rem;
+        color: #374151;
+        margin-bottom: 0.25rem;
+        cursor: move;
+        user-select: none;
+    }
+
+    .floatingROI .roi-toggle {
+      background: none;
+      border: none;
+      cursor: pointer;
+      font-size: 12px;
+      line-height: 1;
+      padding: 0 2px;
+      color: #555;
+    }
+
+    .floatingROI.collapsed .floating-roi-list {
+      display: none;
+    }
+
+    .floatingROI.collapsed .floating-roi-header {
+      margin-bottom: 0;
+    }
+
+    .roi-sections-placeholder {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #f5f5f5;
+      border: 2px solid #333;
+      color: #666;
+      font-size: 0.9rem;
+    }
+
+    .roi-section-preview {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      grid-auto-rows: 1fr;
+      gap: 0.5rem;
+      padding: 0.5rem;
+      overflow: auto;
+      box-sizing: border-box;
+    }
+
+    .roi-section-preview img {
+      flex: 1 1 0;
+      min-width: 160px;
+      min-height: 120px;
+      max-width: 100%;
+      max-height: 100%;
+      object-fit: contain;
+      display: block;
+      border: 1px solid #ccc;
+      border-radius: 4px;
+    }
+
+    .roi-section-preview img:only-child {
+      min-height: 100%;
+      width: 100%;
+    }
+
+    /* Right Panel*/
+    .right-panel {
+      flex: 1;
+      position: relative;
+      min-width: 500px;
+      border: 1px solid #ccc;
+      border-radius: 12px;
+      background: #fff;
+      overflow: hidden;
+    }
+
+    /* Tab Content Area */
+    .tab-content-area {
+      width: 100%;
+      height: 100%;
+      padding: 1.5rem;
+      padding-right: 8rem;
+      overflow-y: auto;
+      box-sizing: border-box;
+      transition: padding-right 0.25s ease;
+    }
+
+    .right-panel.tab-bar-collapsed .tab-content-area {
+      padding-right: 3.5rem;
+    }
+
+    .tab-page {
+      display: none;
+    }
+
+    .tab-page.active {
+      display: block;
+    }
+
+    /* Vertical Tab Bar */
+    .vertical-tab-bar {
+      position: absolute;
+      right: 0;
+      top: 0;
+      bottom: 0;
+      width: 120px;
+      background: transparent;
+      display: flex;
+      flex-direction: column;
+      padding: 0.5rem 0.5rem;
+      gap: 0.2rem;
+      z-index: 10;
+      transition: width 0.25s ease;
+    }
+
+    .vertical-tab-bar.collapsed {
+      width: 52px;
+    }
+
+    .vertical-tab-bar.collapsed .tab-list {
+      display: none;
+    }
+
+    .tab-menu-toggle {
+      padding: 0.5rem 0.35rem;
+      border: none;
+      background: transparent;
+      cursor: pointer;
+      font-size: 0.65rem;
+      font-weight: 600;
+      color: #555;
+      text-align: center;
+      border-radius: 8px;
+      transition: background 0.25s ease, color 0.2s ease;
+      flex-shrink: 0;
+    }
+
+    .tab-menu-toggle:hover {
+      background: rgba(255, 255, 255, 0.5);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      color: #111;
+    }
+
+    .tab-list {
+      display: flex;
+      flex-direction: column;
+      gap: 0.2rem;
+      flex: 1;
+      min-height: 0;
+    }
+
+    .tab-button {
+      padding: 0.5rem 0.5rem;
+      border: none;
+      background: transparent;
+      cursor: pointer;
+      font-size: 0.6rem;
+      font-weight: 600;
+      color: #555;
+      text-align: center;
+      border-radius: 8px;
+      transition: background 0.25s ease, color 0.2s ease, font-size 0.2s ease, transform 0.2s ease;
+    }
+
+    .tab-button:hover {
+      background: rgba(255, 255, 255, 0.5);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      color: #111;
+      font-size: 0.75rem;
+      transform: scale(1.02);
+    }
+
+    .tab-button.active {
+      background: rgba(220, 220, 220, 0.5);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      color: #111;
+    }
+
+    /* Common Elements */
+    label {
+      font-weight: 600;
+      display: block;
+      margin-bottom: 0.5rem;
+    }
+
+    input[type="file"] {
+      display: block;
+      margin-bottom: 1rem;
+    }
+
+    input[type="text"] {
+      padding: 8px;
+      border: 1px solid #ddd;
+      border-radius: 4px;
+      font-size: 0.9rem;
+    }
+
+    input[type="number"] {
+      padding: 8px;
+      border: 1px solid #ddd;
+      border-radius: 4px;
+      font-size: 0.9rem;
+    }
+
+    .buttons {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      margin-top: 1rem;
+    }
+
+    button {
+      cursor: pointer;
+      border-radius: 999px;
+      padding: 0.4rem 1rem;
+      border: none;
+      font-size: 0.7rem;
+      font-weight: 600;
+      background: #0a8dbc;
+      color: white;
+      transition: transform 0.05s ease, box-shadow 0.1s ease, background 0.15s ease;
+    }
+
+    button.secondary {
+      background: #adc3f0;
+      color: #113789;
+    }
+
+    button:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 4px 10px rgba(0,0,0,0.12);
+    }
+
+    button:active {
+      transform: translateY(0);
+      box-shadow: none;
+    }
+
+    select {
+      width: 100%;
+      padding: 4px; 
+      border: 1px solid #ddd; 
+      border-radius: 4px; 
+      font-size: 0.8rem
+    }
+
+    .load-data-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: flex-start;
+      gap: 0.75rem 1rem;
+      margin-bottom: 1rem;
+      background: transparent;
+      border: none;
+      padding: 0;
+    }
+
+    .load-data-item {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 0.25rem;
+    }
+
+    .load-data-btn {
+      background: #fff;
+      color: #000;
+      border: 1px solid #000;
+      border-radius: 8px;
+      padding: 0.3rem 0.6rem;
+      font-size: 0.65rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .load-data-btn:hover {
+      background: #f0f0f0;
+    }
+
+    /* Viz Column */
+    .viz-column {
+      border: 1px solid #ddd;
+      border-radius: 8px;
+      padding: 1rem;
+      background: #fafafa;
+      margin-bottom: 1rem;
+    }
+
+    .viz-column h2 {
+      margin-top: 0;
+      font-size: 1.1rem;
+      color: #333;
+    }
+
+    /* Legend Bar  */
+    .clusterLegend {
+      position: fixed;
+      top: 40px;
+      left: 150px;
+      overflow-y: auto;
+      background: rgba(255,255,255,0.95);
+      border: 1px solid #bbb;
+      border-radius: 6px;
+      padding: 8px 10px;
+      font-size: 11px;
+      z-index: 1001;
+      pointer-events: auto;
+      cursor: grab;
+    }
+
+    .clusterLegend:empty { 
+      display: none;
+    }
+
+    .clusterLegend .legend-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 4px;
+      padding-bottom: 3px;
+      border-bottom: 1px solid #ddd;
+    }
+
+    .clusterLegend .legend-title {
+      font-weight: 600;
+      font-size: 11px;
+    }
+
+    .clusterLegend .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .clusterLegend .legend-swatch {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    .clusterLegend .legend-toggle {
+      background: none;
+      border: none;
+      cursor: pointer;
+      font-size: 14px;
+      line-height: 1;
+      padding: 0 2px;
+      color: #555;
+    }
+
+    .clusterLegend.collapsed .legend-body {
+      display: none;
+    }
+
+    .clusterLegend.collapsed .legend-header {
+      margin-bottom: 0;
+      padding-bottom: 0;
+      border-bottom: none;
+    }
+
+    /* Hint Text */
+    .hint {
+      font-size: 0.8rem;
+      color: #6b7280;
+      margin-top: 0.4rem;
+    }
+
+    /* Command Input Group */
+    .command-input-group {
+      display: flex;
+      gap: 0.5rem;
+      margin-top: 1rem;
+    }
+
+    .command-input-group input {
+      flex: 1;
+    }
+
+    /* QC Filter modal */
+    .modal-overlay {
+      display: none;
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background: rgba(0,0,0,0.4);
+      z-index: 1000;
+      align-items: center;
+      justify-content: center;
+    }
+    .modal-overlay.is-open {
+      display: flex;
+    }
+    .modal-dialog {
+      background: #fff;
+      border-radius: 8px;
+      padding: 1.25rem;
+      min-width: 340px;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.2);
+    }
+    .modal-dialog h3 {
+      margin-top: 0;
+      margin-bottom: 1rem;
+    }
+    .modal-dialog .form-row {
+      margin-bottom: 0.75rem;
+    }
+    .modal-dialog .form-row label {
+      display: block;
+      font-size: 0.8rem;
+      margin-bottom: 0.25rem;
+    }
+    .modal-dialog .form-row input {
+      width: 100%;
+      padding: 0.35rem 0.5rem;
+      border: 1px solid #ccc;
+      border-radius: 4px;
+      box-sizing: border-box;
+    }
+    .modal-dialog .qc-preview {
+      font-size: 0.75rem;
+      color: #555;
+      margin: 0.75rem 0;
+      min-height: 2.5em;
+    }
+    .modal-dialog .modal-buttons {
+      display: flex;
+      justify-content: flex-end;
+      gap: 0.5rem;
+      margin-top: 1rem;
+    }
+
+    /* ROI List */
+    .roi-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 0.5rem;
+      padding: 0.25rem 0;
+      border-radius: 4px;
+    }
+    .roi-row:hover {
+      background-color: #e0e0e0;
+    }
+
+    /* Visualization Grid */
+    .visualization-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1.5rem;
+      margin-top: 1rem;
+    }
+
+    /* Gene Filter options */
+    .checkbox-dropdown {
+      position: absolute;
+      top: 100%;
+      left: 0;
+      background: #fff;
+      border: 1px solid #ccc;
+      border-radius: 6px;
+    }
+
+    .checkbox-dropdown label {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      cursor: pointer;
+      font-weight: normal;
+      font-size: 0.75rem;
+    }
+
+    /* Drug Repurposing */
+    .hub-gene-item {
+      padding: 8px;
+      margin-bottom: 4px;
+      border: 1px solid #ddd;
+      cursor: pointer;
+      text-align: left;
+      border-radius: 6px;
+      transition: background 0.15s ease;
+    }
+
+    .hub-gene-item:hover {
+      background: #e8e8e8;
+    }
+
+    /* Hover highlights for selectable table rows */
+    #CARDClusterList > div[data-topic]:hover,
+    #CARDLatentComponentList > div[data-latent-index]:hover,
+    #CARDTopicsList > div:not(:first-child):hover,
+    #compositionClusterList > div[data-cluster]:hover,
+    #compositionDetails > div[data-celltype]:hover {
+      background: #e8e8e8;
+    }
+
+    .viz-row-selected {
+      background: #cfcfcf;
+    }
+
+  </style>
+</head>
+
+<!-- External Libraries -->
+<script src="https://cdn.plot.ly/plotly-2.27.0.min.js"></script>
+<script src="https://unpkg.com/force-graph@1/dist/force-graph.min.js"></script>
+<script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>
+<script src="https://unpkg.com/three-spritetext@1.8.0/dist/three-spritetext.min.js"></script>
+<script src="https://unpkg.com/3d-force-graph@1.79.1/dist/3d-force-graph.min.js"></script>
+
+<!-- Global State Variables -->
+<script>
+  // PPI network state variables
+  window.currentJobID = null;
+  window.clusterGraphData = [];
+  window.clusterGraphMode = '2D';
+  window.comparisonColorMode = false;
+  // Tabs state variables
+  window.currentRightButton = null;
+  window.currentRightPage = null;
+  window.currentLeftButton = null;
+  window.currentLeftPage = null;
+  // Free-hand drawing selection
+  window.roiList = [];
+  window.polygonPoints = [];
+  window.currentImageSize = {width: 0, height: 0};
+  window.isDrawing = false;
+  // Violin plot selection
+  window.violinGenes = [];
+  // Cluster settings
+  window.clusterMethod = null;
+  window.ncells = null;
+  window.resolution = null;
+  window.spatial_aware_clustering = false;
+  window.clusterSpots = null;
+  window.seuratClusterSpots = null;
+  // Dendrogram
+  window.popupwindow = null;
+  window.dendrogramurl = null;
+  // Deconvolution (CARD): topic lists per cluster
+  window.topTopicsPerCluster = null;
+  window.topTopicCountsPerCluster = null;
+  // CARD
+  window.clusterAvgProportionsCARD = null;
+  // Deconvolution Highlight
+  window.selectedClusterId = null;
+  window.deconvolutionProportions = null;
+  window.deconvolutionClusterSpots = null;
+  window.deconvolutionTopicTypes = null;
+  window.selectedLatentComponentIndex = null;
+  window.spotColorMode = 'Discrete';
+  window.corr_cell_types = null;
+  window.spearman_corr_matrix = null;
+  window.morans_i = null;
+  // Gene Expression Visualization
+  window.geneExpressionOverlay = null;
+  window.barcodeToSpotMap = null;
+  // Cell-Type Composition
+  window.clusterCellTypeComposition = null;
+  window.spotDominantType = null;
+  window.clusterCellTypes = null;
+  window.selectedDominantCellType = null;
+  // Tissue type for deconvolution marker list selection
+  window.tissueTypeData = 'Lung';
+</script>
+
+<body>
+
+  <div id="floatingLegend" class="clusterLegend"></div>
+
+  <!-- Main layout -->
+  <div class="main-container">
+
+    <!-- Left panel -->
+    <div class="left-panel">
+      <div class="left-panel-tab-bar">
+        <button type="button" class="left-tab-btn active" data-left-tab="leftTabTissue">Tissue</button>
+        <button type="button" class="left-tab-btn" data-left-tab="leftTabROI">ROI Images</button>
+      </div>
+
+      <div class="left-panel-tab-content">
+        <div id="leftTabTissue" class="left-tab-page active">
+          <div class="tissue-container">
+            <div class="tissue-image-area" style="position: relative;">
+              <div id="spatialPlot" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%;"></div>
+              <canvas id="freeHandCanvas" style="pointer-events: auto; position: absolute; top: 0; left: 0; width: 100%; height: 100%;"></canvas>
+            </div>
+          </div>
+        </div>
+        <div id="leftTabROI" class="left-tab-page">
+          <div class="roi-sections-placeholder"></div>
+          <div id="roiSectionPreview" class="roi-section-preview"></div>
+        </div>
+      </div>
+
+      <div class="floatingROI">
+        <div class="floating-roi-header">
+          <span>ROIs in Session</span>
+          <button class="roi-toggle" onclick="toggleROIList()">&#8722;</button>
+        </div>
+        <div id="floatingROIList" class="floating-roi-list"></div>
+      </div>
+
+    </div>
+
+    <!-- Right panel -->
+    <div class="right-panel">
+
+      <div class="tab-content-area">
+
+        <!-- Cluster selection -->
+        <div id="tab1" class="tab-page active">
+          <h2 style="text-align: center;">Cluster Selection</h2>
+
+          <input type="file" id="inputImage" accept=".png,.jpg,.jpeg,.tif,.tiff,.bmp,.gif" style="display:none;" />
+          <input type="file" id="inputPositions" accept=".csv" style="display:none;" />
+          <input type="file" id="inputScalefactors" accept=".json" style="display:none;" />
+          <input type="file" id="inputH5" accept=".h5" style="display:none;" />
+
+          <!-- Tissue image toggle and spot opacity -->
+          <div class="viz-column" style="margin-bottom: 1rem;">
+            <h3 style="margin-top: 0;">File Processing</h3>
+            <div style="display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 0.5rem;">
+              <button type="button" id="btnUploadImage" class="load-data-btn">1) Open Histology Image</button>
+              <button type="button" id="btnUploadPositions" class="load-data-btn">2) Load Positions (CSV + JSON)</button>
+              <button type="button" id="btnUploadH5" class="load-data-btn">3) Load molecule_info.h5</button>
+              <button type="button" id="btnQCFilter" class="load-data-btn">QC Filter Barcodes</button>
+              <button type="button" id="saveROIbtn" class="load-data-btn">Save ROI</button>
+            </div>
+            <div style="display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 0.5rem;">
+              <span id="statusImage" class="hint"></span>
+              <span id="statusPositions" class="hint"></span>
+              <span id="statusH5" class="hint"></span>
+            </div>
+            <label style="display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.5rem; font-weight: normal; font-size: 0.65rem;">
+              <input type="checkbox" id="showTissueImage" checked />
+              <span>Show tissue image</span>
+            </label>
+
+            <div style="display: flex; align-items: center; gap: 0.5rem;">
+              <label for="spotOpacitySlider" style="font-weight: normal; font-size: 0.65rem;">Spot opacity</label>
+              <input type="range" id="spotOpacitySlider" min="0" max="100" value="90" style="width: 100px;" />
+              <span id="spotOpacityValue" style="font-size: 0.65rem;">90%</span>
+            </div>
+          </div>
+
+          <!-- Cluster settings -->
+            <div class="viz-column" style="margin-bottom: 1rem;">
+                <h3 style="margin-top: 0;">Cluster settings</h3>
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem;">
+                <div>
+                    <label for="cmbCluster" style="font-size: 0.75rem;">Transcriptomics Clustering Method</label>
+                    <select id="cmbCluster" style="width: 200px">
+                    <option value="louvain">Louvain</option>
+                    <option value="louvain_multilevel">Louvain with Multilevel</option>
+                    <option value="slm">SLM (Smart Local Moving)</option>
+                    <option value="leiden">Leiden</option>
+                    </select>
+                </div>
+                <div>
+                    <label for="spnNcells" style="font-size: 0.75rem;">Sketch Size</label>
+                    <input type="number" id="spnNcells" value="50000" style="height: 7px; width: 200px;"/>
+                </div>
+                <div>
+                    <label for="spnResolution" style="font-size: 0.75rem;">Resolution</label>
+                    <input type="number" id="spnResolution" value="0.5" style="height: 7px; width: 200px;"/>
+                </div>
+                </div>
+                <div style="display: flex; gap: 20px; font-size: 0.75rem; flex-wrap: wrap;">
+                <button type="button" id="btnRunCluster" class="load-data-btn" style="margin-top: 10px;">Run Clustering</button>
+                <button type="button" id="btnDisplayClusters" class="load-data-btn" style="margin-top: 10px;">Display Clusters</button>
+                <button type="button" id="btnExportTissuePlot" class="load-data-btn" style="margin-top: 10px;">Export Tissue/Spots Image</button>
+                </div>
+            </div>
+
+        </div>
+
+        <!-- ROI Analysis (empty for now) -->
+        <div id="tab2" class="tab-page">
+          <h2>ROI Analysis</h2>
+
+          <!-- ROI List -->
+          <div class="viz-column" style="margin-bottom: 1rem;">
+            <h3 style="margin-top: 0;">ROIs in Session</h3>
+            <div id="roiListContainer" style="min-height: 100px; max-height: 150px; overflow-y: auto; background: #ffffff; border: 1px solid #ddd; border-radius: 4px; padding: 0.5rem;">
+            
+            </div>
+          </div>
+
+          <!-- Analysis Options -->
+          <div class="viz-column" style="margin-bottom: 1rem;">
+            <h3 style="margin-top: 0;">Gene Expression Parameters</h3>
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem;">
+              <div>
+                <label for="cmbAggregate" style="font-size: 0.75rem;">Aggregation method</label>
+                <select id="cmbAggregate" style="width: 200px">
+                  <option value="sum">Sum over spots</option>
+                  <option value="mean">Mean per spot</option>
+                </select>
+              </div>
+              <div>
+                <label for="spnTopN" style="font-size: 0.75rem;">Top N genes</label>
+                <input type="number" id="spnTopN" value="30" style="height: 7px; width: 200px;"/>
+              </div>
+              <div>
+                <label for="cmbDataTransformation" style="font-size: 0.75rem;">Data Transformation</label>
+                <select id="cmbDataTransformation" style="width: 200px">
+                  <option value="e">e (natural)</option>
+                  <option value="2">base-2</option>
+                  <option value="10">base-10</option>
+                  <option value="raw">Raw Counts</option>
+                  <option value="cp10k">Raw Counts per 10K</option>
+                </select>
+              </div>
+              <div>
+                <label for="txtViolinGenes" style="font-size: 0.75rem;">Violin genes</label>
+                <input type="text" id="txtViolinGenes" style="height: 7px; width: 200px;"/>
+              </div>
+            </div>
+
+            <div style="display: flex; flex-direction: row; gap: 10px; align-items: flex-end; position: relative;">
+                <button type="button" id="btnGraphFilterOptions">Gene Filter options</button>
+                <div id="graphFilterCheckboxDropdown" class="checkbox-dropdown" style="display: none;">
+                  <label><input type="checkbox" id="filterMTGraph" /> Filter Mitochondrial Genes (MT-)</label>
+                  <label><input type="checkbox" id="filterRibosomalGraph" /> Filter Ribosomal Genes (RPS/RPL)</label>
+                  <label><input type="checkbox" id="filterLINCGraph" /> Filter Long Intergenic Non-Coding RNA Genes (LINC)</label>
+                  <label><input type="checkbox" id="filterLOCGraph" /> Filter Placeholder (Uncharacterized) Genes (LOC)</label>
+                  <label><input type="checkbox" id="filterORFGraph" /> Filter Open Reading Frame Genes (ORF)</label>
+                  <label><input type="checkbox" id="filtermiRNAGraph" /> Filter MicroRNA Genes (miRNA)</label>
+                </div>
+                <button type="button" id="btnGenerateBarchart" class="secondary" style="margin-top: 20px;">Generate Barchart</button>
+                <button type="button" id="btnGenerateHeatmap" class="secondary" style="margin-top: 20px;">Generate Heatmap</button>
+                <button type="button" id="btnGenerateViolin" class="secondary" style="margin-top: 20px;">Generate Violin</button>
+            </div>
+
+          </div>
+
+          <!-- Gene Search -->
+          <div class="viz-column" style="margin-bottom: 1rem;">
+            <h3 style="margin-top: 0;">Gene Lookup</h3>
+
+            <div id="geneSearchInputGroup">
+              <input type="text" id="geneSearchInput" placeholder="Enter Gene Symbol(s) Here" />
+              <button id="btnGeneSearch">Search</button>
+              <div style="display: flex; flex-direction: row; gap: 10px; align-items: flex-end;">
+                <select id="cmbGeneVisualize" style="margin-left:6px; width: 100px; margin-top: 10px; display: none;"></select>
+                <button id="btnGeneVisualize" style="display: none;">Visualize</button>
+              </div>
+
+            </div>
+          </div>
+
+          <!-- Export -->
+          <div class="viz-column">
+            <h3 style="margin-top: 0;">Export</h3>
+            <div class="buttons">
+              <button type="button" id="btnExportROI">Export ROI (CSV)</button>
+              <button type="button" id="btnExportGeneLookupTable">Export Gene Lookup Table (CSV)</button>
+              <button type="button" id="btnExportProteinarium">Export Proteinarium Input</button>
+              <button type="button" id="btnExportTissueImages">Export ROI Tissue Image(s)</button>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- PPI analysis -->
+        <div id="tab3" class="tab-page">
+          <h2>PPI Analysis</h2>
+
+          <div style="position: relative; margin-bottom: 1rem;">
+            <button type="button" id="btnFilterOptions">Gene Filter options</button>
+            <div id="filterCheckboxDropdown" class="checkbox-dropdown" style="display: none;">
+              <label><input type="checkbox" id="filterMT" /> Filter Mitochondrial Genes (MT-)</label>
+              <label><input type="checkbox" id="filterRibosomal" /> Filter Ribosomal Genes (RPS/RPL)</label>
+              <label><input type="checkbox" id="filterLINC" /> Filter Long Intergenic Non-Coding RNA Genes (LINC)</label>
+              <label><input type="checkbox" id="filterLOC" /> Filter Placeholder (Uncharacterized) Genes (LOC)</label>
+              <label><input type="checkbox" id="filterORF" /> Filter Open Reading Frame Genes (ORF)</label>
+              <label><input type="checkbox" id="filtermiRNA" /> Filter MicroRNA Genes (miRNA)</label>
+            </div>
+          </div>
+          
+          <div style="display: flex; flex-direction: row; gap: 10px; align-items: flex-end;">
+            <div style="display: flex; flex-direction: column; gap: 4px;">
+                <label for="topGenesProteinarium" style="font-size: 0.75rem;">Top Genes for Proteinarium</label>
+                <input type="number" id="topGenesProteinarium" value="100" style="height: 7px; width: 200px;"/>
+            </div>
+            <button type="button" id="btnRunProteinarium">Run Proteinarium</button>
+            <button type="button" id="btnShowDendrogram">Display Dendrogram</button>
+          </div>
+
+        <div class="viz-column" style="width: 100%; margin-top: 1rem;">
+            <h2>Interactive PPI Network Graphs</h2>
+
+            <div class="PPI-network-input-group">
+            <input type="text" id="PPI-network-input" placeholder="Enter Cluster Number Here" />
+            <button id="btnGeneratePPINetwork">Generate</button>
+            </div>
+
+            <div id="clusterContainer" style="position: relative; display: flex; width: 100%; height: 350px; overflow: hidden; background: #fafafa; margin-top: 1rem;">
+                <div id="clusterContainer1" class="viz-column" style="flex: 1; position: relative; height: 550px; overflow: hidden;"></div>
+                <div id="clusterContainer2" class="viz-column" style="flex: 1; position: relative; height: 550px; overflow: hidden; display: none;"></div>
+            </div>
+
+            <div class="buttons" style="margin-top: 10px; justify-content: center;">
+            <button id="view2D" class="secondary">2D</button>
+            <button id="view3D" class="secondary">3D</button>
+            <button id="btnComparePPINetwork" class="secondary" style="display: none;">Compare Toggle</button>
+            </div>
+        </div>
+
+          <!-- Drug repurposing -->
+          <div class="viz-column" style="margin-top: 1.5rem; width: 100%;">
+            <h2>Drug Repurposing</h2>
+            <div style="display: flex; align-items: center; gap: 0.5rem;">
+                <label for="spnTopNHubGenes" style="font-size: 0.75rem; margin-bottom: 10px;">Top N Hub Genes</label>
+                <input type="number" id="spnTopNHubGenes" value="10" style="height: 7px; width: 50px; margin-bottom: 10px;"/>
+                <button id="btnTopNHubGenes" class="secondary" style="margin-bottom: 15px;">Find Hub Genes</button> 
+                <button id="btnSwitchDrugGroup" class="secondary" style="margin-bottom: 15px; display: none;">Switch Group</button>
+            </div> 
+                
+        
+            <div id="hub-genes-table-container" style="display: flex; flex-direction: column; min-height: 200px;">
+                <div id="hubGenesList" class="viz-column" style="display: flex; flex-wrap: wrap; gap: 4px; overflow-y:auto; max-height:100px;"></div>
+                <div id="drugLookupPanel" class="viz-column" style="flex:1.5; overflow-y:auto; max-height:500px;"></div>
+            </div>
+
+            <div class="viz-column">
+              <h3 style="margin-top: 0;">Export</h3>
+              <div class="buttons">
+                <button type="button" id="btnExportDendrogram">Export Dendrogram</button>
+                <button type="button" id="btnExportPPINetwork2D">Export PPI Network Graph 2D</button>
+                <button type="button" id="btnExportPPINetwork3D">Export PPI Network Graph 3D</button>
+                <button type="button" id="btnExportDrugRepurposingTable">Export Drug Repurposing Table</button>
+
+              </div>
+            </div>
+            
+          </div>
+
+        </div>
+
+        <div id="tab4" class="tab-page">
+            <h2>Deconvolution Analysis</h2>
+            <div id="DeconvolutionAnalysisContainer" style="min-height: 200px;">
+
+                <p class="hint" style="font-size: 0.7rem; line-height: 1.35; margin: 0 0 0.5rem 0; color: #555; max-width: 52rem;">
+                  <strong>Annotation:</strong> Annotation use preset marker gene references.
+                  For <strong>Custom Reference</strong>, upload one <code>.RData</code> or <code>.rds</code> file. Required format: cell type in column A and marker genes in column B (or equivalent marker-list structure).
+                </p>
+
+                <div style="display: flex; flex-wrap: nowrap; gap: 0.6rem; align-items: flex-end; overflow-x: auto;">
+                <div style="flex: 0 0 auto;">
+                  <label for="cmbAnnotationMethod" style="font-size: 0.75rem;">Annotation Method</label>
+                  <select id="cmbAnnotationMethod" style="width: 140px; max-width: 100%; box-sizing: border-box;">
+                  <option value="CellMarker2">Cell Marker 2.0</option>
+                  <option value="GSEA">GSEA</option>
+                  <option value="CellTaxonomy">Cell Taxonomy</option>
+                  <option value="CustomReference">Custom Reference</option>
+                  </select>
+                </div>
+                <div style="flex: 0 0 auto;">
+                  <label for="cmbTissueType" style="font-size: 0.75rem;">Tissue Type</label>
+                  <select id="cmbTissueType" style="width: 140px; max-width: 100%; box-sizing: border-box;">
+                  <option value="Lung">Lung</option>
+                  <option value="Liver">Liver</option>
+                  <option value="Breast">Breast</option>
+                  <option value="Prostate">Prostate</option>
+                  <option value="Bladder">Bladder</option>
+                  </select>
+                </div>
+                <div style="flex: 0 0 auto;">
+                    <label for="cmbDeconvolutionMethod" style="font-size: 0.75rem;">Deconvolution Method</label>
+                    <select id="cmbDeconvolutionMethod" style="width: 140px; max-width: 100%; box-sizing: border-box;">
+                    <option value="CARD" selected>CARD</option>
+                    </select>
+                </div>
+                </div>
+
+                <input type="file" id="inputReferenceFile" style="display:none;" accept=".RData,.rdata,.rds"/>
+                <button type="button" id="btnUploadReferenceFile" class="load-data-btn" style="margin-top: 10px; display: none;">Upload Reference File</button>
+
+                <button type="button" id="btnRunSpatialDomainDetection" class="load-data-btn" style="margin-top: 10px;">Run Deconvolution</button>
+
+                <!-- CARD settings -->
+                <div id="CARDSettings" style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px 16px; margin-top: 10px; align-items: center;">
+                  <div>
+                      <label for="spnMinCountGeneCARD" style="font-size: 0.75rem;">Min count per gene</label>
+                      <input type="number" id="spnMinCountGeneCARD" value="100" style="height: 7px; width: 200px;"/>
+                  </div>
+                  <div>
+                      <label for="spnMinCountSpotCARD" style="font-size: 0.75rem;">Min count per spot</label>
+                      <input type="number" id="spnMinCountSpotCARD" value="5" style="height: 7px; width: 200px;"/>
+                  </div>
+                  <div>
+                      <label for="spnMinMarkersCARD" style="font-size: 0.75rem;">Min markers per cell type</label>
+                      <input type="number" id="spnMinMarkersCARD" value="20" style="height: 7px; width: 200px;"/>
+                  </div>
+                  <div>
+                      <label for="spnTopKCARD" style="font-size: 0.75rem;">Top K genes for statistical testing</label>
+                      <input type="number" id="spnTopKCARD" value="50" style="height: 7px; width: 200px;"/>
+                  </div>
+              </div>
+              
+                <div class="viz-column" id="CARDResults" style="display: none; margin-top: 10px;">
+                    <h3>CARD Results</h3>
+                    <button type="button" id="btnShowDeconvolutionResults" class="load-data-btn" style="margin-top: 10px;">Show Deconvolution Results</button>
+                    <button type="button" id="btnShowCARDProportions" class="load-data-btn" style="margin-top: 10px;">Show Proportions</button>
+                    <button type="button" id="btnCARDreset" class="load-data-btn" style="margin-top: 10px;">Reset</button>
+                    <div id="CARDResultsTable" style="display: flex; flex-direction: column; min-height: 200px;">
+                        <div id="CARDClusterList" class="viz-column" style="flex:2; overflow-y:auto; max-height:300px;"></div>
+                        <div id="CARDTopicsList" class="viz-column" style="flex:2.5; overflow-y:auto; max-height:300px;"></div>
+                        <div id="CARDLatentRow" style="display: flex; flex-direction: row; width: 100%; align-items: stretch;">
+                            <div id="CARDLatentComponentList" class="viz-column" style="flex:2; overflow-y:auto; max-height:300px;"></div>
+                            <div id="CARDLatentRankingsList" class="viz-column" style="flex:2.5; overflow-y:auto; max-height:300px;"></div>
+                        </div>
+                    </div>
+                </div>
+            
+              <div class="viz-column" id="CODAtransformResults" style="display: none;">
+                <h3>Correlation Analysis</h3>
+                <div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center;">
+                  <select id="cmbCODTransformationFunction" style="width: 200px">
+                    <option value="CLR">CLR</option>
+                    <option value="ALR">ALR</option>
+                    <option value="ILR">ILR</option>
+                  </select>
+                  <button type="button" id="btnCODAtransform" class="load-data-btn">Transform Data</button>
+                  <button type="button" id="btnCODASpearman" class="load-data-btn">Generate Spearman Correlation Heatmap</button>
+                  <button type="button" id="btnCODAMorans" class="load-data-btn">Generate Moran's I Graph</button>
+                  <span id="CODAstatus" class="hint"></span>
+                </div>
+              </div>
+
+              <!-- Export -->
+              <div class="viz-column" id="exportContainer" style="display: none;">
+                <h3 style="margin-top: 0;">Export</h3>
+                <div class="buttons">
+                  <button type="button" id="btnExportDeconvTissuePlot" class="load-data-btn">Export Tissue/Spots Image</button>
+                  <button type="button" id="btnExportDeconvolution">Export Deconvolution Results (CSV)</button>
+                  <button type="button" id="btnExportLatentGenes">Export Latent Component Gene Matrix (CSV)</button>
+                  <button type="button" id="btnExportMorans">Export Moran's I (CSV)</button>
+                  <button type="button" id="btnExportSpearman">Export Spearman Correlation (CSV)</button>
+                </div>
+              </div>
+
+              </div>
+              
+              
+
+        </div>
+
+        <div id="tab5" class="tab-page">
+          <h2>Cluster Cell-Type Composition</h2>
+          <button id="btnComputeCellClusterComposition" class="load-data-btn" style="margin-top: 10px;">
+            Run Cell-Type Composition by Cluster
+          </button>
+        
+          <div class="viz-column" id="cellTypeCompResults" style="display:block; margin-top: 10px;">
+            <div id="compositionResultsTable" style="display: flex; flex-direction: column; min-height: 200px;">
+              <div id="compositionClusterList" class="viz-column" style="flex:2; overflow-y:auto; max-height:300px;"></div>
+              <div id="compositionDetails" class="viz-column" style="flex:2.5; overflow-y:auto; max-height:300px;"></div>
+            </div>
+          </div>
+          <div class="viz-column" style="margin-top: 0.5rem;">
+            <button type="button" id="btnExportClusterAnalysisTissuePlot" class="load-data-btn">Export Tissue/Spots Image</button>
+          </div>
+        </div>
+
+        <div id="tab6" class="tab-page">
+          <h2>Chat Exploration</h2>
+
+          <p style="font-size:0.8rem; color:#666; margin:0 0 8px 0;">
+            <strong>Note:</strong> Chat requires an OpenAI API key. If you did not provide one when launching the tool,
+            end your session with Ctrl+C in the terminal, then relaunch using the API key argument
+            described in the GitHub instructions.
+          </p>
+
+          <div class="viz-column" style="height: calc(100vh - 260px); display:flex; flex-direction:column;">
+            <div id="chatContextStatus"
+                 style="background:#e9e8e8; border:1px solid #282828; border-radius:4px; padding:6px 12px; font-size:0.75rem; color:#333; margin-bottom:6px; display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+              <span style="font-weight:600;">Context:</span>
+              <span id="chatContextLabel">No cluster or ROI selected</span>
+            </div>
+            <div id="chatMessages"
+                 style="flex:1; overflow-y:auto; background:#fafafa; border:1px solid #ddd; border-radius:4px; padding:12px;">
+            </div>
+        
+            <div style="margin-top:10px;">
+              <div style="display:flex; gap:12px; align-items:center; margin-bottom:8px; flex-wrap:wrap;">
+                <label style="font-size:0.75rem; font-weight:normal;">
+                  Model:
+                  <select id="chatModelSelect" style="width:180px;">
+                    <option value="gpt-4o">gpt-4o</option>
+                    <option value="gpt-4o-mini">gpt-4o-mini</option>
+                    <option value="o1-preview">o1-preview</option>
+                    <option value="o1-mini">o1-mini</option>
+                    <option value="gpt-4-turbo">gpt-4-turbo</option>
+                  </select>
+                </label>
+        
+                <label style="font-size:0.75rem; font-weight:normal; display:flex; align-items:center; gap:6px;">
+                  <input type="checkbox" id="chatHideLabels" />
+                  Hide labels (blind mode)
+                </label>
+              </div>
+        
+              <textarea id="chatInput" rows="3"
+                        style="width:100%; resize:vertical;"
+                        placeholder="Ask about the current dataset/cluster/ROI..."></textarea>
+        
+              <div style="display:flex; justify-content:flex-end; margin-top:8px;">
+                <button type="button" id="chatSendBtn" class="load-data-btn">Send</button>
+              </div>
+        
+              <div id="chatError" class="hint" style="margin-top:8px; color:#b71c1c;"></div>
+            </div>
+          </div>
+        </div>
+
+
+
+      </div>
+
+      <!-- Vertical tab bar -->
+      <div class="vertical-tab-bar collapsed" id="verticalTabBar">
+        <button type="button" class="tab-menu-toggle" id="tabMenuToggle" aria-label="Toggle tab menu">Menu</button>
+        <div class="tab-list">
+          <button type="button" class="tab-button active" data-tab="tab1">Cluster<br>Selection</button>
+          <button type="button" class="tab-button" data-tab="tab2">ROI<br>Analysis</button>
+          <button type="button" class="tab-button" data-tab="tab3">PPI<br>Analysis</button>
+          <button type="button" class="tab-button" data-tab="tab4">Deconvolution<br>Analysis</button>
+          <button type="button" class="tab-button" data-tab="tab5">Cluster<br>Analysis</button>
+          <button type="button" class="tab-button" data-tab="tab6">Chat<br>Exploration</button>
+        </div>
+      </div>
+
+    </div>
+
+  </div>
+
+  <!-- QC Filter Barcodes modal -->
+  <div id="qcModalOverlay" class="modal-overlay" aria-hidden="true">
+    <div class="modal-dialog">
+      <h3>QC Filter Barcodes</h3>
+      <div class="form-row">
+        <label for="qcMinFeatures">Min. genes detected (per barcode)</label>
+        <input type="number" id="qcMinFeatures" min="0" max="100000" value="500" />
+      </div>
+      <div class="form-row">
+        <label for="qcMaxFeatures">Max. genes detected (per barcode)</label>
+        <input type="number" id="qcMaxFeatures" min="0" max="100000" value="10000" />
+      </div>
+      <div class="form-row">
+        <label for="qcMaxCounts">Max. total UMI counts (per barcode)</label>
+        <input type="number" id="qcMaxCounts" min="0" max="10000000" value="100000" step="1000" />
+      </div>
+      <div class="form-row">
+        <label for="qcMaxMt">Max. Mitochondrial gene % (per barcode)</label>
+        <input type="number" id="qcMaxMt" min="0" max="100" value="25" step="0.1" />
+      </div>
+      <div id="qcPreview" class="qc-preview">Load molecule_info.h5 to see preview.</div>
+      <div class="modal-buttons">
+        <button type="button" id="qcCancel" class="secondary">Cancel</button>
+        <button type="button" id="qcApply">Apply</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- JavaScript -->
+  <script>
+
+    // Tab switching
+    var tabBar = document.getElementById('verticalTabBar');
+    var tabMenuToggle = document.getElementById('tabMenuToggle');
+    var rightPanel = document.querySelector('.right-panel');
+
+    // Right panel tab switching
+    window.currentRightButton = document.querySelector('.tab-button.active');
+    window.currentRightPage = document.querySelector('.tab-page.active');
+    
+    var tabButtons = document.querySelectorAll('.tab-button');
+    for (var i = 0; i < tabButtons.length; i++) {
+      tabButtons[i].addEventListener('click', function() {
+        var tabId = this.getAttribute('data-tab');
+        var newPage = document.getElementById(tabId);
+
+        window.currentRightButton.classList.remove('active');
+        window.currentRightPage.classList.remove('active');
+
+        this.classList.add('active');
+        newPage.classList.add('active');
+
+        window.currentRightButton = this;
+        window.currentRightPage = newPage;
+      });
+    }
+
+    // Left panel tab switching
+    window.currentLeftButton = document.querySelector('.left-tab-btn.active');
+    window.currentLeftPage = document.querySelector('.left-tab-page.active');
+
+    var leftTabBtns = document.querySelectorAll('.left-tab-btn');
+    for (var i = 0; i < leftTabBtns.length; i++) {
+      leftTabBtns[i].addEventListener('click', function() {
+        var targetId = this.getAttribute('data-left-tab');
+        var newPage = document.getElementById(targetId);
+
+        window.currentLeftButton.classList.remove('active');
+        window.currentLeftPage.classList.remove('active');
+
+        this.classList.add('active');
+        newPage.classList.add('active');
+
+        window.currentLeftButton = this;
+        window.currentLeftPage = newPage;
+      });
+    }
+
+    // Menu toggle
+    tabMenuToggle.addEventListener('click', function() {
+      tabBar.classList.toggle('collapsed');
+      rightPanel.classList.toggle('tab-bar-collapsed', tabBar.classList.contains('collapsed'));
+    });
+
+    // Click outside the tab bar: collapse the menu
+    document.addEventListener('click', function(e) {
+      if (!tabBar.contains(e.target) && !tabBar.classList.contains('collapsed')) {
+        tabBar.classList.add('collapsed');
+        rightPanel.classList.add('tab-bar-collapsed');
+      }
+    });
+
+    function makeDraggable(item, handle) {
+        var dragHandle = handle || item;
+        var pos = {offsetX: 0, offsetY: 0, startX: 0, startY: 0};
+        dragHandle.addEventListener("mousedown", startDrag);
+
+        function startDrag(e) {
+            e.preventDefault();
+            pos.startX = e.clientX;
+            pos.startY = e.clientY;
+            var rect = item.getBoundingClientRect();
+            pos.offsetX = rect.left;
+            pos.offsetY = rect.top;
+
+            document.addEventListener("mousemove", onDrag);
+            document.addEventListener("mouseup", stopDrag);
+        }
+
+        function onDrag(e) {
+            e.preventDefault();
+            var dx = e.clientX - pos.startX;
+            var dy = e.clientY - pos.startY;
+
+            item.style.left = (pos.offsetX + dx) + "px";
+            item.style.top = (pos.offsetY + dy) + "px";
+            item.style.right = "auto";
+            item.style.bottom = "auto";
+            item.style.transform = "none";
+        }
+
+        function stopDrag() {
+            document.removeEventListener("mousemove", onDrag);
+            document.removeEventListener("mouseup", stopDrag);
+        }
+    }
+
+    // Update Floating ROI List
+    function updateFloatingROIList() {
+        var floatingROIList = document.getElementById("floatingROIList");
+        floatingROIList.innerHTML = "";
+        for (var i = 0; i < window.roiList.length; i++) {
+            var roi = window.roiList[i];
+            var isChecked = "";
+            if (roi.show) {
+                isChecked = " checked";
+            }
+            floatingROIList.insertAdjacentHTML(
+                "beforeend",
+                "<div class='floating-roi-item'>" +
+                    "<label style='display:flex; align-items:center; gap:0.3rem;'>" +
+                    "<input type='checkbox' class='floating-roi-cb' data-roi-id='" + roi.id + "'" + isChecked + " />" +
+                    "<span>" + roi.label + "</span>" +
+                    "</label>" +
+                "</div>"
+            );
+        }
+    }
+
+
+    // API Base URLs
+    var PYTHON_API = "http://127.0.0.1:5050";
+
+    window.tissueImageSize = {width: 0, height: 0};
+
+    // One-time setup for tissue display controls
+    function setupTissueDisplayControls() {
+      var chkShowTissue = document.getElementById("showTissueImage");
+      var opacitySlider = document.getElementById("spotOpacitySlider");
+      var opacityValueEl = document.getElementById("spotOpacityValue");
+
+      chkShowTissue.addEventListener("change", function() {
+        var plotDiv = document.getElementById("spatialPlot");
+        if (!plotDiv || !plotDiv.data || !plotDiv.layout || !plotDiv.layout.images) return;
+        var newOpacity = chkShowTissue.checked ? 1 : 0;
+        Plotly.relayout(plotDiv, {"images[0].opacity": newOpacity});
+      });
+
+      opacitySlider.addEventListener("input", function() {
+        var plotDiv = document.getElementById("spatialPlot");
+        var opacity = Number(opacitySlider.value) / 100;
+        if (opacityValueEl) opacityValueEl.textContent = Math.round(opacity * 100) + "%";
+        if (!plotDiv || !plotDiv.data || plotDiv.data.length === 0) return;
+        refreshTissueSpotOverlay();
+      });
+    }
+
+    // One-time setup for free-hand drawing selection
+    function setupFreeHandDrawingSelection() {
+      var canvas = document.getElementById("freeHandCanvas");
+      canvas.addEventListener("mousedown", function(e) {
+        window.isDrawing = true;
+        window.polygonPoints = [];
+        var p = pixelToData(e.offsetX, e.offsetY);
+        window.polygonPoints.push({x: p.x, y: p.y});
+        drawFreeHandSelection(closed = false);
+      });
+
+      canvas.addEventListener("mousemove", function(e) {
+        if (window.isDrawing == true) {
+          var p = pixelToData(e.offsetX, e.offsetY);
+          window.polygonPoints.push({x: p.x, y: p.y});
+          drawFreeHandSelection(closed = false);
+        } else {
+          return;
+        }
+      });
+      canvas.addEventListener("mouseup", function(e) {
+        window.isDrawing = false;
+        drawFreeHandSelection(closed = true);
+      });
+    }
+
+    // Builds the shared layout for the spatial plot
+    function buildTissueLayout(imageUrl, imageWidth, imageHeight) {
+
+      var base = {
+        margin: {l: 8, r:8, t:8, b:8},
+        showlegend: false
+      };
+
+      base.xaxis = {
+        range: [0, imageWidth],
+        constrain: "domain",
+        showgrid: false,
+        zeroline: false,
+        showticklabels: false,
+      };
+
+      base.yaxis = {
+        range: [imageHeight, 0],
+        scaleanchor: "x",
+        constrain: "domain",
+        showgrid: false,
+        zeroline: false,
+        showticklabels: false,
+      };
+
+      base.images = [{
+        source: imageUrl,
+        xref: "x",
+        yref: "y",
+        x: 0,
+        y: 0,
+        sizex: imageWidth,
+        sizey: imageHeight,
+        sizing: "stretch",
+        layer: "below",
+        opacity: 1
+      }];
+
+    return base;
+
+    }
+
+    // Draws the tissue image and spots on top in the same coordinate system.
+    function drawTissueWithSpots(imageUrl, imageWidth, imageHeight, spotsArray) {
+      var plotDiv = document.getElementById("spatialPlot");
+      if (!plotDiv) return;
+
+      var opacitySlider = document.getElementById("spotOpacitySlider");
+      var spotOpacity = Number(opacitySlider.value) / 100;
+
+      var layout = buildTissueLayout(imageUrl, imageWidth, imageHeight);
+      var data = [];
+      var legendItems = [];
+
+      var isClustered = window.clusterSpots;
+
+      if (isClustered) {
+        var groups = {};
+        var useSeurat = window.spotColorMode === "cluster_celltype"
+          && window.seuratClusterSpots.barcode.length > 0;
+
+        var seuratMap = null;
+        if (useSeurat) {
+          seuratMap = {};
+          for (var s = 0; s < window.seuratClusterSpots.barcode.length; s++) {
+            seuratMap[String(window.seuratClusterSpots.barcode[s])] = String(window.seuratClusterSpots.cluster[s]);
+          }
+        }
+
+        for (var i = 0; i < isClustered.barcode.length; i++) {
+          var bc = String(isClustered.barcode[i]);
+          var cluster = (seuratMap && seuratMap.hasOwnProperty(bc))
+            ? seuratMap[bc]
+            : String(isClustered.cluster[i]);
+          groups[cluster] = groups[cluster] || {x: [], y: [], bc: []};
+          groups[cluster].x.push(Number(isClustered.x[i]));
+          groups[cluster].y.push(Number(isClustered.y[i]));
+          groups[cluster].bc.push(isClustered.barcode[i]);
+        }
+
+        var selectedClusterID = window.selectedClusterId ? String(window.selectedClusterId) : null;
+        var clusterIDs = Object.keys(groups).sort(function(a, b) { return Number(a) - Number(b); });
+
+        // No cluster selected — show all clusters
+        if (!selectedClusterID) {
+          for (var i = 0; i < clusterIDs.length; i++) {
+            var clusterID = clusterIDs[i];
+            var group = groups[clusterID];
+            var markerColor = colorPalette[i % colorPalette.length];
+            var displayLabel = spotDisplayLabel(clusterID);
+
+            data.push({
+              type: "scatter",
+              mode: "markers",
+              name: displayLabel,
+              x: group.x,
+              y: group.y,
+              marker: {size: 6, opacity: spotOpacity, color: markerColor},
+              customdata: group.bc,
+              hovertemplate: displayLabel + "<br>barcode=%{customdata}<extra></extra>"
+            });
+            legendItems.push({color: markerColor, label: displayLabel});
+          }
+
+        // Cluster selected — cell-type composition view
+        } else if (window.spotColorMode === "cluster_celltype") {
+          var selectedGroup = groups[selectedClusterID];
+          if (selectedGroup) {
+            var activeCellType = window.selectedDominantCellType;
+
+            var cellTypeGroups = {};
+            for (var k = 0; k < selectedGroup.bc.length; k++) {
+              var cellType = window.spotDominantType[selectedGroup.bc[k]] || "Unknown";
+              if (!cellTypeGroups[cellType]) cellTypeGroups[cellType] = {x: [], y: [], bc: []};
+              cellTypeGroups[cellType].x.push(selectedGroup.x[k]);
+              cellTypeGroups[cellType].y.push(selectedGroup.y[k]);
+              cellTypeGroups[cellType].bc.push(selectedGroup.bc[k]);
+            }
+            var cellTypeNames = Object.keys(cellTypeGroups).sort();
+
+            for (var j = 0; j < cellTypeNames.length; j++) {
+              var cellTypeName = cellTypeNames[j];
+              var cellGroup = cellTypeGroups[cellTypeName];
+              var markerColor = colorPalette[j % colorPalette.length];
+              var isMatch = !activeCellType || (cellTypeName === activeCellType);
+
+              data.push({
+                type: "scatter",
+                mode: "markers",
+                name: cellTypeName,
+                x: cellGroup.x,
+                y: cellGroup.y,
+                marker: {
+                  size: 6,
+                  color: markerColor,
+                  opacity: isMatch ? spotOpacity : spotOpacity * 0.2,
+                  line: {width: 0.5, color: isMatch ? "#333" : "#999"}
+                },
+                customdata: cellGroup.bc,
+                hovertemplate: cellTypeName + "<br>barcode=%{customdata}<extra></extra>"
+              });
+              if (isMatch) {
+                legendItems.push({color: markerColor, label: cellTypeName});
+              }
+            }
+          }
+
+          // Dim all other clusters (no legend entry)
+          for (var i = 0; i < clusterIDs.length; i++) {
+            if (clusterIDs[i] === selectedClusterID) continue;
+            var dimGroup = groups[clusterIDs[i]];
+            data.push({
+              type: "scatter",
+              mode: "markers",
+              name: "",
+              x: dimGroup.x,
+              y: dimGroup.y,
+              marker: {size: 6, opacity: spotOpacity * 0.05, color: "#ccc"},
+              customdata: dimGroup.bc,
+              hoverinfo: "skip"
+            });
+          }
+
+        // Cluster selected — default discrete view
+        } else {
+          for (var i = 0; i < clusterIDs.length; i++) {
+            var clusterID = clusterIDs[i];
+            var group = groups[clusterID];
+            var isSelected = (clusterID === selectedClusterID);
+            var markerColor = colorPalette[i % colorPalette.length];
+            var displayLabel = spotDisplayLabel(clusterID);
+
+            data.push({
+              type: "scatter",
+              mode: "markers",
+              name: displayLabel,
+              x: group.x,
+              y: group.y,
+              marker: {
+                size: 6,
+                color: markerColor,
+                opacity: isSelected ? spotOpacity : spotOpacity * 0.15,
+                line: isSelected ? {width: 0.5} : undefined
+              },
+              customdata: group.bc,
+              hovertemplate: displayLabel + "<br>barcode=%{customdata}<extra></extra>"
+            });
+            legendItems.push({color: markerColor, label: displayLabel});
+          }
+        }
+
+      } else if (spotsArray) {
+        var x = [];
+        var y = [];
+        var barcode = [];
+        for (var i = 0; i < spotsArray.length; i++) {
+          x.push(Number(spotsArray[i].x));
+          y.push(Number(spotsArray[i].y));
+          barcode.push(spotsArray[i].barcode);
+        }
+        data.push({
+          type: "scatter",
+          mode: "markers",
+          x: x,
+          y: y,
+          marker: {size: 6, color: "#1976d2", opacity: spotOpacity},
+          customdata: barcode,
+          hovertemplate: "barcode=%{customdata}<extra></extra>"
+        });
+      }
+
+      var canvas = document.getElementById("freeHandCanvas");
+      canvas.width = canvas.clientWidth;
+      canvas.height = canvas.clientHeight;
+      window.currentImageSize = {width: imageWidth, height: imageHeight};
+      Plotly.newPlot("spatialPlot", data, layout, {displaylogo: false, responsive: true});
+      var legendTitle = null;
+      if (legendItems.length > 0) {
+        if (window.spotColorMode === "cluster_celltype") {
+          legendTitle = "Cell Types";
+        } else if (isDeconvolutionMode()) {
+          legendTitle = "Cell Types";
+        } else {
+          legendTitle = "Clusters";
+        }
+      }
+      buildClusterLegend(legendItems, legendTitle);
+    }
+
+    // Draw Gene Expression Overlay
+    function drawTissueWithGeneExpression(imageUrl, imageWidth, imageHeight) {
+      buildClusterLegend(null);
+      var overlay = window.geneExpressionOverlay;
+
+      var layout = buildTissueLayout(imageUrl, imageWidth, imageHeight);
+      var barcodeWithExpr = [];
+      for (var i = 0; i < overlay.barcode.length; i++) {
+        barcodeWithExpr.push([overlay.barcode[i], overlay.expr[i]]);
+      }
+
+      var trace = {
+        type: "scatter",
+        mode: "markers",
+        x: overlay.x.map(Number),
+        y: overlay.y.map(Number),
+        marker: {
+          size: 6,
+          opacity: 0.8,
+          color: overlay.expr,
+          colorscale: [[0, "rgb(211,211,211)"], [1, "rgb(178,24,43)"]],
+          showscale: true,
+          colorbar: {
+            title: { text: overlay.label, side: "right" },
+            thickness: 12,
+            len: 0.6
+          }
+        },
+        customdata: barcodeWithExpr,
+        hovertemplate: "barcode=%{customdata[0]}<br>expr=%{customdata[1]:.3f}<extra></extra>"
+      };
+
+      var canvas = document.getElementById("freeHandCanvas");
+      canvas.width = canvas.clientWidth;
+      canvas.height = canvas.clientHeight;
+      window.currentImageSize = { width: imageWidth, height: imageHeight };
+      Plotly.newPlot("spatialPlot", [trace], layout, { displaylogo: false, responsive: true });
+    }
+
+    // Draw Deconvolution Proportions per Top Group
+    function drawTissueWithDeconvolutionProportions(imageUrl, imageWidth, imageHeight) {
+      buildClusterLegend(null);
+      var plotDiv = document.getElementById("spatialPlot");
+      if (!plotDiv) return;
+
+      var selectedLabel = window.selectedClusterId;
+      var proportionsData = window.deconvolutionProportions;
+      var spots = window.clusterSpots;
+
+      // Find all topic indices that map to this label
+      var matchingIndices = [];
+      for (var t = 0; t < window.topicTypes.length; t++) {
+        if (window.topicTypes[t] === selectedLabel) matchingIndices.push(t);
+      }
+
+      var proportions = [];
+      for (var i = 0; i < proportionsData.length; i++) {
+        var sum = 0;
+        for (var k = 0; k < matchingIndices.length; k++) {
+          sum += Number(proportionsData[i][matchingIndices[k]]);
+        }
+        proportions.push(sum);
+      }
+
+      var barcodeWithProp = [];
+      for (var i = 0; i < spots.barcode.length; i++) {
+        barcodeWithProp.push([spots.barcode[i], proportions[i]]);
+      }
+
+      var layout = buildTissueLayout(imageUrl, imageWidth, imageHeight);
+      var trace = {
+        type: "scatter",
+        mode: "markers",
+        x: spots.x.map(Number),
+        y: spots.y.map(Number),
+        marker: {
+          size: 6,
+          opacity: 0.8,
+          color: proportions,
+          colorscale: 'Magma',
+          cmin: 0,
+          cmax: 1,
+          showscale: true,
+          colorbar: {
+            title: {text: "Proportion", side: "right"},
+            thickness: 12,
+            len: 0.6
+          }
+        },
+        customdata: barcodeWithProp,
+        hovertemplate: "barcode=%{customdata[0]}<br>proportion=%{customdata[1]:.3f}<extra></extra>"
+      };
+
+      var canvas = document.getElementById("freeHandCanvas");
+      canvas.width = canvas.clientWidth;
+      canvas.height = canvas.clientHeight;
+      window.currentImageSize = {width: imageWidth, height: imageHeight};
+      Plotly.newPlot("spatialPlot", [trace], layout, { displaylogo: false, responsive: true });
+    }
+
+
+    
+    // Free-hand drawing selection
+    function drawFreeHandSelection(closed = true) {
+
+      var canvas = document.getElementById("freeHandCanvas");
+      canvas.width = canvas.clientWidth;
+      canvas.height = canvas.clientHeight;
+      var ctx = canvas.getContext("2d");
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      // Draw saved ROIs
+      for (var r = 0; r < window.roiList.length; r++) {
+        var roi = window.roiList[r];
+        if (!roi.show || !roi.polygon || roi.polygon.length < 2) continue;
+
+        var p0 = dataToPixel(roi.polygon[0].x, roi.polygon[0].y);
+        ctx.beginPath();
+        ctx.moveTo(p0.x, p0.y);
+
+        for (var k = 1; k < roi.polygon.length; k++) {
+          var pk = dataToPixel(roi.polygon[k].x, roi.polygon[k].y);
+          ctx.lineTo(pk.x, pk.y);
+        }
+
+        ctx.closePath();
+        ctx.setLineDash([6, 3]);
+        ctx.strokeStyle = "#b71c1c";
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
+
+      var p0 = dataToPixel(window.polygonPoints[0].x, window.polygonPoints[0].y);
+      ctx.beginPath();
+      ctx.moveTo(p0.x, p0.y);
+
+      for (var i = 1; i < window.polygonPoints.length; i++) {
+        var p = dataToPixel(window.polygonPoints[i].x, window.polygonPoints[i].y);
+        ctx.lineTo(p.x, p.y);
+      }
+      if (closed) {
+        ctx.closePath();
+      }
+
+      ctx.setLineDash([6, 3]);
+      ctx.strokeStyle = "#000000";
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      }
+
+    // Fetch current state and spots from Python API then redraw tissue & spots
+    async function refreshTissueSpotOverlay() {
+      try {
+        var stateResp = await fetch(PYTHON_API + "/state");
+        var state = await stateResp.json();
+        if (!state.image_loaded || !state.image_size) return;
+
+        var h = state.image_size[0];
+        var w = state.image_size[1];
+        var imageUrl = PYTHON_API + "/tissue_image?" + Date.now();
+
+        var spots = null;
+        if (state.positions_loaded && state.n_spots > 0) {
+          var spotsResp = await fetch(PYTHON_API + "/spots");
+          if (spotsResp.ok) spots = await spotsResp.json();
+        }
+
+        if (window.spotColorMode == "proportion") {
+          drawTissueWithDeconvolutionProportions(imageUrl, w, h);
+        } else if (window.spotColorMode == "gene_expression") {
+          drawTissueWithGeneExpression(imageUrl, w, h);
+        } else {
+          drawTissueWithSpots(imageUrl, w, h, spots);
+        }
+      } catch (err) {
+        console.error("refreshTissueSpotOverlay:", err);
+      }
+    }
+
+
+
+    // Helper functions
+
+    function resolveUrl(u) {
+      if (!u) return u;
+      if (u.startsWith("http://") || u.startsWith("https://")) return u;
+      return API_BASE + "/" + u.replace(/^\/+/, "");
+    }
+
+    // Cluster legend color
+    var colorPalette = ['#1F577B', '#A56BA7', '#E0A7C8', '#E069A6', 
+    '#941456', '#FCBC10', '#EF7B77', '#279AD7', '#F0EEF0', '#EAEFC5', 
+    '#7CBB5F', '#368650', '#A499CC', '#5E4D9A', '#78C2ED', '#866017', 
+    '#9F987F', '#E0DFED', '#01A0A7', '#75C8CC', '#F0D7BC', '#D5B26C', 
+    '#D5DA48', '#B6B812', '#9DC3C3', '#A89C92', '#FEE00C', '#FEF2A1']
+
+    function spotDisplayLabel(clusterID) {
+      var topicTypes = window.topicTypes;
+      var topicIndex = Number(clusterID);
+      if (String(clusterID) !== "" && isNaN(topicIndex)) {
+        return String(clusterID);
+      }
+      if (topicTypes && topicTypes[topicIndex] != null && String(topicTypes[topicIndex]) !== "") {
+        return String(topicTypes[topicIndex]);
+      }
+      return "Cluster " + clusterID;
+    }
+
+    function isDeconvolutionMode() {
+      return !!(window.topicTypes && window.topicTypes.length > 0);
+    }
+
+    function buildClusterLegend(legendItems, title) {
+      var legendEl = document.getElementById("floatingLegend");
+      if (!legendEl) return;
+      if (!legendItems || legendItems.length === 0) {
+        legendEl.innerHTML = "";
+        return;
+      }
+      var isCollapsed = legendEl.classList.contains("collapsed");
+      var toggleLabel = isCollapsed ? "\u002B" : "\u2212";
+
+      var legendHtml = "";
+      if (title) {
+        legendHtml += '<div class="legend-header">'
+          + '<span class="legend-title">' + title + '</span>'
+          + '<button class="legend-toggle" onclick="toggleLegend()">' + toggleLabel + '</button>'
+          + '</div>';
+      }
+
+      legendHtml += '<div class="legend-body">';
+      for (var idx = 0; idx < legendItems.length; idx++) {
+        var legendRow = legendItems[idx];
+        legendHtml += '<div class="legend-item">'
+          + '<span class="legend-swatch" style="background:' + legendRow.color + ';"></span>'
+          + "<span>" + legendRow.label + "</span>"
+          + "</div>";
+      }
+      legendHtml += '</div>';
+
+      legendEl.innerHTML = legendHtml;
+    }
+
+    function toggleLegend() {
+      var legendEl = document.getElementById("floatingLegend");
+      if (legendEl) legendEl.classList.toggle("collapsed");
+    }
+
+    // Updated functions for canvas size
+    function getPlotGeometry() {
+      var plotDiv = document.getElementById("spatialPlot");
+      if (!plotDiv || !plotDiv._fullLayout) return null;
+
+      var fl = plotDiv._fullLayout;
+      var xa = fl.xaxis;
+      var ya = fl.yaxis;
+      if (!xa || !ya) return null;
+
+      // Offsets of plotting area inside full plot div
+      var xOff = xa._offset;
+      var yOff = ya._offset;
+
+      return { plotDiv: plotDiv, xa: xa, ya: ya, xOff: xOff, yOff: yOff };
+    }
+
+    // Canvas pixel -> data coordinate
+    function pixelToData(pixelX, pixelY) {
+      var canvas = document.getElementById("freeHandCanvas");
+      var g = getPlotGeometry();
+
+      // Fallback (old behavior) if plot geometry unavailable
+      if (!g) {
+        var dataX = (pixelX / canvas.clientWidth) * window.currentImageSize.width;
+        var dataY = (pixelY / canvas.clientHeight) * window.currentImageSize.height;
+        return { x: dataX, y: dataY };
+      }
+
+      // Map canvas pixel to plotDiv pixel
+      var plotX = (pixelX / canvas.clientWidth) * g.plotDiv.clientWidth;
+      var plotY = (pixelY / canvas.clientHeight) * g.plotDiv.clientHeight;
+
+      // Convert plot pixel to axis-local pixel, then to data
+      var xData = g.xa.p2l(plotX - g.xOff);
+      var yData = g.ya.p2l(plotY - g.yOff);
+
+      return { x: xData, y: yData };
+    }
+
+    // Data coordinate -> canvas pixel
+    function dataToPixel(dataX, dataY) {
+      var canvas = document.getElementById("freeHandCanvas");
+      var g = getPlotGeometry();
+
+      // Fallback (old behavior)
+      if (!g) {
+        var pixelX = (dataX / window.currentImageSize.width) * canvas.clientWidth;
+        var pixelY = (dataY / window.currentImageSize.height) * canvas.clientHeight;
+        return { x: pixelX, y: pixelY };
+      }
+
+      // Axis-local pixel from data
+      var xPxAxis = g.xa.l2p(dataX);
+      var yPxAxis = g.ya.l2p(dataY);
+
+      // PlotDiv pixel
+      var plotX = xPxAxis + g.xOff;
+      var plotY = yPxAxis + g.yOff;
+
+      // Map plotDiv pixel to canvas pixel
+      var canvasX = (plotX / g.plotDiv.clientWidth) * canvas.clientWidth;
+      var canvasY = (plotY / g.plotDiv.clientHeight) * canvas.clientHeight;
+
+      return { x: canvasX, y: canvasY };
+    }
+
+    // Polygon ray-casting algorithm to determine if a point is inside a polygon
+    function pointInPolygon(point, polygon) {
+      var x = point.x;
+      var y = point.y;
+      var n = polygon.length;
+      if (n < 3) return false;
+
+      var inside = false;
+      for (var i = 0, j = n - 1; i < n; j = i++) {
+        var xi = polygon[i].x, yi = polygon[i].y;
+        var xj = polygon[j].x, yj = polygon[j].y;
+
+        if (yi === yj) continue;
+        var cross = (yi > y) != (yj > y);
+
+        if (!cross) continue;
+        var xIntersect = xj + (y - yj) * (xi - xj) / (yi - yj);
+        if (x < xIntersect) inside = !inside;
+      }
+
+      return inside;
+    }
+
+    // Filter prefixes
+    function getFilteredGenePrefixesGraphs() {
+      var prefixes = [];
+      if (document.getElementById("filterMTGraph").checked) prefixes.push("MT-");
+      if (document.getElementById("filterRibosomalGraph").checked) {
+        prefixes.push("RPS");
+        prefixes.push("RPL");
+      }
+      if (document.getElementById("filterLINCGraph").checked) prefixes.push("LINC");
+      if (document.getElementById("filterLOCGraph").checked) prefixes.push("LOC");
+      if (document.getElementById("filterORFGraph").checked) prefixes.push("ORF");
+      if (document.getElementById("filtermiRNAGraph").checked) prefixes.push("MIR");
+      return prefixes;
+    }
+    
+
+    // Show dendrogram in a popup window
+    function showDendrogramImage(imageUrl, PopUp) {
+        if (PopUp && PopUp.closed) {
+            PopUp = null;
+        }
+        var win = PopUp || window.open("", "_blank", "width=880,height=620,left=100,top=80,scrollbars=yes,resizable=yes");
+        if (!win) return null;
+        win.focus();
+        var doc = win.document;
+        doc.open();
+        var parts = [];
+        parts.push("<!DOCTYPE html><html><head><meta charset=\"UTF-8\"><title>Dendrogram</title>");
+        parts.push("<style>html,body{height:100%;margin:0;display:flex;align-items:center;justify-content:center;background:#ffffff}");
+        parts.push("img{max-width:100%;max-height:100%;object-fit:contain}</style>");
+        parts.push("</" + "head>");
+        parts.push("<body>");
+        parts.push("<img src=\"" + imageUrl + "\" alt=\"Dendrogram\">");
+        parts.push("</" + "body></" + "html>");
+        doc.write(parts.join(""));
+        doc.close();
+
+        return win;
+    }
+
+
+    // Helper function to get the color by group
+    function getColorByCluster(node, clusterId) {
+        var comparison = window.clusterGraphData && window.clusterGraphData.length == 2 && window.comparisonColorMode;
+        var fill;
+        var border;
+
+        if (!comparison) {
+            fill = '#FFD700';
+            border = '#E74C3C';
+            return {fill: fill, border: border};
+        }
+
+        var secondCluster = window.clusterGraphData.find(function(c) { return c.clusterId !== clusterId; });
+        var secondIds = new Set();
+        if (secondCluster && secondCluster.graphData && secondCluster.graphData.nodes) {
+          secondCluster.graphData.nodes.forEach(function(n) {secondIds.add(String(n.id));});
+        }
+
+        var imputed = !node.group || node.group === '' || node.group === 'imputed';
+        if (imputed) {
+            fill = '#90EE90';
+            border = '#90EE90';
+        } else if (secondIds.has(node.id)) {
+            fill = '#F1C40F';
+            border = '#F1C40F';
+        } else {
+            fill = '#FFD700';
+            border = '#E74C3C';
+        }
+        return {fill: fill, border: border};
+    }
+
+
+    // Render Interactive Graph (2D/3D)
+    function renderInteractiveGraph(container, graphData, mode, clusterId) {
+      window.clusterGraphMode = mode;
+
+      // Transform data to force-graph format
+      var nodes = graphData.nodes.map(function(node) {
+        return {
+          id: String(node.id),
+          name: String(node.label),
+          group: String(node.origin),
+          val: Number(node.count)
+        };
+      });
+      
+      var links = graphData.edges.map(function(edge) {
+        return {
+          source: String(edge.source),
+          target: String(edge.target),
+          value: Number(edge.weight)
+        };
+      });
+      
+      container.innerHTML = '';
+
+      var data = {nodes: nodes, links: links};
+      var graphContainer = container;
+
+      var instance;
+
+      if (mode === '3D') {
+        instance = ForceGraph3D({
+          rendererConfig: { preserveDrawingBuffer: true }
+        })(graphContainer)
+          .width(graphContainer.clientWidth)
+          .height(graphContainer.clientHeight)
+          .graphData(data)
+          .nodeLabel(function(node) {return 'Gene: ' + node.name + '<br/>Group: ' + node.group + '<br/>Count: ' + node.val;})
+          .nodeVal(function(node) {return node.val * 2;})
+          .nodeOpacity(0.9)
+          .linkWidth(1)
+          .linkOpacity(0.4)
+          .nodeColor(function(node) {return getColorByCluster(node, clusterId).fill;})
+          .onNodeDragEnd(function(node) {
+            node.fx = node.x;
+            node.fy = node.y;
+            node.fz = node.z;
+          })
+          .nodeThreeObject(node => {
+            const sprite = new SpriteText(node.name);
+            sprite.color = '#ffffff';
+            sprite.textHeight = 4;
+            sprite.backgroundColor = 'rgba(0,0,0,0)';
+            sprite.strokeWidth = 1;
+            sprite.strokeColor = 'rgba(0,0,0,0.85)';
+            sprite.fontWeight = 'bold';
+            sprite.material.depthTest = false;
+            sprite.renderOrder = 999;
+            return sprite;
+          })
+          .nodeThreeObjectExtend(true);
+        
+      } else {
+        instance = ForceGraph()(graphContainer)
+          .graphData(data)
+          .width(graphContainer.clientWidth)
+          .height(graphContainer.clientHeight)
+          .nodeLabel(function(node) {return 'Gene: ' + node.name + '<br/>Group: ' + node.group + '<br/>Count: ' + node.val;})
+          .nodeVal(function(node) {return node.val * 2;})
+          .nodeColor(function(node) {return getColorByCluster(node, clusterId).fill;})
+          .linkWidth(1)
+          .nodeCanvasObjectMode(() => 'replace')
+          .nodeCanvasObject((node, ctx, globalScale) => {
+          const radius = Math.sqrt(node.val * 2) * 2;
+          ctx.beginPath();
+          ctx.arc(node.x, node.y, radius, 0, 2 * Math.PI);
+          ctx.fillStyle = getColorByCluster(node, clusterId).fill;
+          ctx.fill();
+            
+          // Draw colored border
+          const label = node.name;
+          const fontSize = 5;
+          ctx.font = `${fontSize}px Sans-Serif`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillStyle = '#000';
+          ctx.fillText(label, node.x, node.y + radius + fontSize);
+          })
+          .onNodeDragEnd(function(node) {
+            node.fx = node.x;
+            node.fy = node.y;
+          });
+      }
+
+      window.currentGraphInstance = instance;
+      return instance;
+    }
+
+    async function lookupDrug(geneName, clickedElement) {
+        // Keep the clicked hub-gene "row" highlighted like deconvolution selections.
+        setVizRowSelected('hubGenesList', 'data-gene', geneName);
+
+        const drug_lookup = `${PYTHON_API}/drug_lookup?gene=${encodeURIComponent(geneName)}`;
+        const response = await fetch(drug_lookup);
+        const result = await response.json();
+        var drugTable = document.getElementById('drugLookupPanel')
+
+        var drugContent = '';
+
+        if (result.drug_count === 0) {
+            drugContent += `<p style="color: #999; padding: 1rem;">No drugs found in the database targeting ${result.gene}.</p>`;
+            drugTable.innerHTML = drugContent;
+            log(`No drugs found for ${geneName}`);
+            return;
+        }
+        
+        drugContent += `<div style="display: grid; grid-template-columns: 1fr 1fr 1.5fr 1.5fr 1fr; gap: 12px; padding: 2px 0; margin-bottom: 2px; font-weight: 400; font-size: 11px; border-bottom: 2px solid #ddd;">
+            <div>Drug Name</div>
+            <div>Phase</div>
+            <div>Mechanism of Action</div>
+            <div>Disease Area</div>
+            <div>Indication</div>
+        </div>`;
+
+        result.drugs.forEach(drug => {
+            drugContent += `<div style="display: grid; grid-template-columns: 1fr 1fr 1.5fr 1.5fr 1fr; gap: 2px; padding: 4px 0; font-size: 10px; border-bottom: 1px solid #eee;">
+            <div>${drug.drug_name || '—'}</div>
+            <div>${drug.clinical_phase || '—'}</div>
+            <div>${drug.moa || '—'}</div>
+            <div>${drug.disease_area || '—'}</div>
+            <div>${drug.indication || '—'}</div>
+            </div>`;
+        });
+
+        drugTable.innerHTML = drugContent;
+    }
+
+    async function loadHubGenesForCluster(clusterId) {
+      var top_n = document.getElementById('spnTopNHubGenes').value;
+      const response = await fetch(
+          `${PYTHON_API}/hub_genes?job_id=${encodeURIComponent(window.currentJobID)}&cluster_id=${encodeURIComponent(clusterId)}&top_n=${encodeURIComponent(top_n)}`
+      );
+      const hubGenes = await response.json();
+
+      var drugList = `<h3 style="margin-top: 0; font-size: 1rem; flex-basis: 100%; color: #333;">Top ${hubGenes.length} Hub Genes from ${clusterId}</h3>`;
+
+      hubGenes.forEach((gene, index) => {
+          drugList += `
+          <div class="hub-gene-item" 
+              data-gene="${gene.gene}" 
+              onclick="lookupDrug('${gene.gene}', this)"
+              title="Click to look up drugs targeting ${gene.gene}">
+              <div>
+              <span class="hub-gene-name" style="font-size: 9px;">${index + 1}. ${gene.gene}</span>
+              </div>
+          </div>
+          `;
+      });
+
+      document.getElementById('hubGenesList').innerHTML = drugList;
+      document.getElementById('drugLookupPanel').innerHTML =
+          '<p style="color: #999; text-align: center; padding: 2rem;">Click on a hub gene to view drug candidates</p>';
+    }
+
+    // Keep selected row highlighted
+    function setVizRowSelected(containerId, attrName, value) {
+      var container = document.getElementById(containerId);
+      if (!container) {
+        return;
+      }
+      var rows = container.querySelectorAll('[' + attrName + ']');
+      for (var i = 0; i < rows.length; i++) {
+        rows[i].classList.remove('viz-row-selected');
+      }
+      var valueStr = String(value);
+      for (var k = 0; k < rows.length; k++) {
+        if (String(rows[k].getAttribute(attrName)) === valueStr) {
+          rows[k].classList.add('viz-row-selected');
+          return;
+        }
+      }
+    }
+
+    // Clear selected row highlight
+    function clearVizRowSelectedIn(containerIds) {
+      for (var c = 0; c < containerIds.length; c++) {
+        var wrap = document.getElementById(containerIds[c]);
+        if (!wrap) {
+          continue;
+        }
+        var marked = wrap.querySelectorAll('.viz-row-selected');
+        for (var m = 0; m < marked.length; m++) {
+          marked[m].classList.remove('viz-row-selected');
+        }
+      }
+    }
+
+    function formatMeanProportionPercent(value) {
+      var x = Number(value);
+      if (isNaN(x)) {
+        return '0.00%';
+      }
+      return (100 * x).toFixed(2) + '%';
+    }
+
+    function formatCountSharePercent(count, total) {
+      var c = Number(count);
+      var t = Number(total);
+      if (isNaN(c) || isNaN(t) || t <= 0) {
+        return '0.00%';
+      }
+      return ((100 * c) / t).toFixed(2) + '%';
+    }
+
+    // CARD: latent picker (matches Deconvolution ID table layout) + rankings in adjacent panel on click.
+    function renderCARDLatentRankingsPanel(lcIndex) {
+      var panel = document.getElementById('CARDLatentRankingsList');
+      if (!panel) return;
+      var rankings = window.componentRankings || [];
+      var ranking = rankings[lcIndex] || {cell_types: [], scores: []};
+      var cellTypes = ranking.cell_types || [];
+      var scores = ranking.scores || [];
+      var pvalues = ranking.pvalues || [];
+
+      var html = '<div style="display: grid; grid-template-columns: 1fr 0.8fr 0.8fr; gap: 8px; padding: 4px 0; font-weight: 600; font-size: 11px; border-bottom: 1px solid #ddd;">' +
+          '<div>Cell Type</div><div>Similarity Score</div><div>p-value</div></div>';
+      for (var i = 0; i < cellTypes.length; i++) {
+        var pvDisplay = pvalues[i] != null ? (pvalues[i] < 0.001 ? Number(pvalues[i]).toExponential(2) : Number(pvalues[i]).toFixed(3)) : '—';
+        html += '<div style="display: grid; grid-template-columns: 1fr 0.8fr 0.8fr; gap: 8px; padding: 4px 0; font-size: 11px;">' +
+            '<div>' + cellTypes[i] + '</div><div>' + Number(scores[i]).toFixed(2) + '</div><div>' + pvDisplay + '</div></div>';
+      }
+      if (cellTypes.length === 0) {
+        html += '<div style="padding: 6px 0; font-size: 11px; color: #888;">No matches</div>';
+      }
+      panel.innerHTML = html;
+    }
+
+    window.showLatentComponentRankings = function(lcIndex) {
+      window.selectedLatentComponentIndex = lcIndex;
+      setVizRowSelected('CARDLatentComponentList', 'data-latent-index', String(lcIndex));
+      renderCARDLatentRankingsPanel(lcIndex);
+    };
+
+    function renderCARDLatentComponentsTable() {
+      var latentList = document.getElementById('CARDLatentComponentList');
+      var rankingsPanel = document.getElementById('CARDLatentRankingsList');
+      if (!latentList || !rankingsPanel) return;
+
+      window.selectedLatentComponentIndex = null;
+      rankingsPanel.innerHTML = '';
+
+      var rankings = window.componentRankings || [];
+      var topicTypesArr = window.deconvolutionTopicTypes || [];
+      var n = Math.max(topicTypesArr.length, rankings.length);
+
+      if (n === 0) {
+        latentList.innerHTML = '<div style="padding: 6px 0; font-size: 11px; color: #888;">No latent component data.</div>';
+        return;
+      }
+
+      var headerHtml = '<div style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 2px 0; margin-bottom: 2px; font-weight: 600; font-size: 11px; border-bottom: 2px solid #ddd;">' +
+          '<div>Latent Component</div><div></div></div>';
+
+      var rowsHtml = '';
+      for (var lc = 0; lc < n; lc++) {
+        rowsHtml += '<div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 6px 0; font-size: 11px; border-bottom: 1px solid #eee; cursor: pointer;" data-latent-index="' + lc + '" onclick="window.showLatentComponentRankings(' + lc + ')">' +
+            '<div style="white-space: nowrap;">Latent Component ' + (lc + 1) + '</div><div></div></div>';
+      }
+      latentList.innerHTML = headerHtml + rowsHtml;
+    }
+
+    // CARD
+    function showClusterTopTopicsCARD(topicId) {
+      if (window.deconvolutionClusterSpots && window.deconvolutionTopicTypes) {
+        window.clusterSpots = window.deconvolutionClusterSpots;
+        window.topicTypes = window.deconvolutionTopicTypes;
+      }
+      window.selectedClusterId = topicId;
+      window.spotColorMode = null;
+      refreshTissueSpotOverlay();
+      updateChatContextStatus();
+      setVizRowSelected('CARDClusterList', 'data-topic', topicId);
+
+      var topTopicsList = document.getElementById('CARDTopicsList');
+      if (!topTopicsList) return;
+      var topTopics = window.topTopicsPerCluster[topicId];
+      var topProportions = window.clusterAvgProportionsCARD && window.clusterAvgProportionsCARD[topicId];
+
+      var aggregated = {};
+      for (var i = 0; i < topTopics.length; i++) {
+        var name = window.topicTypes[topTopics[i]];
+        if (aggregated[name]) { aggregated[name] += topProportions[i]; }
+        else { aggregated[name] = topProportions[i]; }
+      }
+      var sorted = Object.keys(aggregated).sort(function(a, b) { return aggregated[b] - aggregated[a]; });
+
+      var topTopicsContent = '<div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 4px 0; font-weight: 600; font-size: 11px; border-bottom: 1px solid #ddd;">';
+      topTopicsContent += '<div>Cell Type</div><div>Average Proportion</div></div>';
+      for (var i = 0; i < sorted.length; i++) {
+        topTopicsContent += '<div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 4px 0; font-size: 11px;">';
+        topTopicsContent += '<div>' + sorted[i] + '</div><div>' + formatMeanProportionPercent(aggregated[sorted[i]]) + '</div></div>';
+      }
+      topTopicsList.innerHTML = topTopicsContent;
+    }
+
+    // EVENT LISTENERS
+
+    // Returns the parsed JSON response from the server or null on error
+    async function uploadFile(url, fieldName, file, statusEl) {
+      var formData = new FormData();
+      formData.append(fieldName, file);
+
+      try {
+        var response = await fetch(url, { method: "POST", body: formData });
+        var data = await response.json();
+
+        if (data.error) {
+          statusEl.textContent = "Error: " + data.error;
+          return null;
+        }
+        return data;
+
+      } catch (err) {
+        statusEl.textContent = "Upload failed";
+        console.error("Upload error:", err);
+        return null;
+      }
+    }
+
+    // Upload Histology Image
+    document.getElementById("btnUploadImage").addEventListener("click", function() {
+      document.getElementById("inputImage").click();
+    });
+
+    document.getElementById("inputImage").addEventListener("change", async function() {
+      if (!this.files || this.files.length === 0) return;
+
+      var file = this.files[0];
+      var statusEl = document.getElementById("statusImage");
+
+      var data = await uploadFile(PYTHON_API + "/upload_image", "file", file, statusEl);
+      if (!data) return;
+
+      window.tissueImageSize = { width: data.width, height: data.height };
+      statusEl.textContent = "Upload successful";
+      window.clusterSpots = null;
+      window.seuratClusterSpots = null;
+      window.barcodeToSpotMap = null;
+      refreshTissueSpotOverlay();
+    });
+
+    // Upload Positions CSV + optional scalefactors JSON
+    document.getElementById("btnUploadPositions").addEventListener("click", function() {
+      document.getElementById("inputPositions").click();
+    });
+
+    document.getElementById("inputPositions").addEventListener("change", async function() {
+      if (!this.files || this.files.length === 0) return;
+
+      var csvFile = this.files[0];
+      var statusEl = document.getElementById("statusPositions");
+      document.getElementById("inputScalefactors").click();
+
+      // Wait until the user picks the JSON file
+      await new Promise(function(resolve) {
+          document.getElementById("inputScalefactors").addEventListener("change", resolve, { once: true });
+        });
+
+      // Build the form data with both files
+      // statusEl.textContent = "Uploading...";
+      var formData = new FormData();
+      formData.append("positions_csv", csvFile);
+
+      var jsonInput = document.getElementById("inputScalefactors");
+      if (jsonInput.files && jsonInput.files.length > 0) {
+        formData.append("scalefactors_json", jsonInput.files[0]);
+      }
+
+      // Send to server
+      try {
+        var response = await fetch(PYTHON_API + "/upload_positions", { method: "POST", body: formData });
+        var data = await response.json();
+
+        if (data.error) {
+          statusEl.textContent = "Error: " + data.error;
+          return;
+        }
+        window.clusterSpots = null;
+        window.seuratClusterSpots = null;
+        window.barcodeToSpotMap = null;
+        refreshTissueSpotOverlay();
+        statusEl.textContent = "Upload successful";
+      } catch (err) {
+        statusEl.textContent = "Upload failed";
+        console.error("Positions upload error:", err);
+      }
+    });
+
+    // Upload molecule_info.h5
+    document.getElementById("btnUploadH5").addEventListener("click", function() {
+      document.getElementById("inputH5").click();
+    });
+
+    document.getElementById("inputH5").addEventListener("change", async function() {
+      if (!this.files || this.files.length === 0) return;
+
+      var file = this.files[0];
+      var statusEl = document.getElementById("statusH5");
+
+      var data = await uploadFile(PYTHON_API + "/upload_h5", "file", file, statusEl);
+      if (!data) return;
+
+      statusEl.textContent = "Upload successful";
+      window.barcodeToSpotMap = null;
+    });
+
+    // Upload Reference File
+    document.getElementById("btnUploadReferenceFile").addEventListener("click", function() {
+      document.getElementById("inputReferenceFile").click();
+    });
+
+    document.getElementById("inputReferenceFile").addEventListener("change", async function() {
+      if (!this.files || this.files.length === 0) return;
+
+      var file = this.files[0];
+      var formData = new FormData();
+      formData.append("reference_file", file);
+      
+      var btn = document.getElementById("btnUploadReferenceFile");
+      btn.textContent = "Uploading...";
+      btn.disabled = true;
+      
+      try {
+        var response = await fetch(PYTHON_API + '/upload_reference', {
+          method: 'POST',
+          body: formData
+        });
+        var result = await response.json();
+        if (response.ok && !result.error) {
+          btn.textContent = "Reference Uploaded";
+          window.customReferenceUploaded = true;
+        } else {
+          alert(result.error || 'Upload failed');
+          btn.textContent = "Upload Reference File";
+        }
+      } catch (e) {
+        alert('Upload failed: ' + e.message);
+        btn.textContent = "Upload Reference File";
+      }
+      btn.disabled = false;
+    });
+
+    // Save ROI button
+    document.getElementById("saveROIbtn").addEventListener("click", async function() {
+      // Get points inside polygon
+      var polygon = window.polygonPoints;
+      if (polygon.length < 3) return;
+      var barcodeToSpot = await ensureBarcodeToSpotMap();
+      var allSpots = Object.keys(barcodeToSpot).map(function(bc) {
+        return { x: barcodeToSpot[bc].x, y: barcodeToSpot[bc].y, barcode: bc };
+      });
+      var spotsInside = allSpots.filter(function (spot) {
+        return pointInPolygon({x: spot.x, y: spot.y}, polygon);
+      });
+
+      // Add ROI to global list
+      var roi = {id: window.roiList.length + 1, 
+                label: "ROI" + (window.roiList.length + 1),
+                polygon: polygon.map(function(p) {return {x: p.x, y: p.y};}),
+                spots: spotsInside,
+                show: true};
+
+      window.roiList.push(roi)
+
+      // Add element to ROI list (identified by roi.id)
+      var ROIlist = document.getElementById("roiListContainer");
+      var checkedAttr = roi.show ? ' checked' : '';
+
+      ROIlist.insertAdjacentHTML('beforeend',
+        "<div class='roi-row' id='roi-" + roi.id + "'>" +
+          "<label style='display: flex; align-items: left; gap: 0.5rem;'>" +
+            "<input type='checkbox' class='roi-show-cb'" + checkedAttr + " data-roi-id='" + roi.id + "' />" +
+            " Selected" +
+          "</label>" +
+          "<span style='flex: 1;'>" + roi.label + "</span>" +
+          "<button type='button' class='roi-delete-btn' data-roi-id='" + roi.id + "'>Delete</button>" +
+        "</div>");
+
+      var preview_container = document.getElementById("roiSectionPreview");
+      fetch(PYTHON_API + "/upload_roi", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({polygon: roi.polygon})
+      })
+      .then(function(response) {
+        return response.blob();
+      })
+      .then(function(blob) {
+        var url = URL.createObjectURL(blob);
+        var img = document.createElement("img");
+        img.src = url;
+        img.setAttribute("data-roi-id", roi.id);
+        img.style.width = "100%";
+        img.style.height = "100%";
+        img.style.objectFit = "contain";
+        preview_container.appendChild(img);
+      });
+
+      drawFreeHandSelection();
+      updateFloatingROIList();
+      updateChatContextStatus();
+    });
+
+    // ROI checkbox
+    document.getElementById("roiListContainer").addEventListener("change", function(e) {
+      if (!e.target.classList.contains("roi-show-cb")) return;
+      var id = parseInt(e.target.getAttribute("data-roi-id"), 10);
+      var roi = window.roiList.find(function(r) {return r.id == id;});
+      var preview_container = document.getElementById("roiSectionPreview");
+      var existingImg = preview_container.querySelector("img[data-roi-id='" + id + "']");
+      if (!roi) return;
+      roi.show = e.target.checked;
+      // Upload ROI image if checkbox is checked
+      if (e.target.checked && !existingImg) {
+        fetch(PYTHON_API + "/upload_roi", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ polygon: roi.polygon })
+        })
+        .then(function(response) {
+          return response.blob();
+        })
+        .then(function(blob) {
+          var url = URL.createObjectURL(blob);
+          var img = document.createElement("img");
+          img.src = url;
+          img.setAttribute("data-roi-id", id);
+          img.style.width = "100%";
+          img.style.height = "100%";
+          img.style.objectFit = "contain";
+          preview_container.appendChild(img);
+        });
+      } else if (e.target.checked && existingImg) {
+        existingImg.style.display = "";
+      } else {
+        if (existingImg) {
+          existingImg.style.display = "none";
+        }
+      }
+      drawFreeHandSelection(true);
+      updateFloatingROIList();
+      updateChatContextStatus();
+    });
+
+    // ROI delete
+    document.getElementById("roiListContainer").addEventListener("click", function(e) {
+      if (!e.target.classList.contains("roi-delete-btn")) return;
+      var id = parseInt(e.target.getAttribute("data-roi-id"), 10);
+      var idx = window.roiList.findIndex(function(r) {return r.id == id;});
+      if (idx < 0) return;
+      window.roiList.splice(idx, 1);
+      var row = document.getElementById("roi-" + id);
+      if (row) row.remove();
+      var img = document.querySelector("img[data-roi-id='" + id + "']");
+      if (img) img.remove();
+      drawFreeHandSelection(true);
+      updateFloatingROIList();
+      updateChatContextStatus();
+    });
+
+    // QC Filter Barcodes: open modal and live preview
+    var qcModal = document.getElementById("qcModalOverlay");
+    var qcPreviewEl = document.getElementById("qcPreview");
+
+    function updateQCPreview() {
+      var minF = document.getElementById("qcMinFeatures").value;
+      var maxF = document.getElementById("qcMaxFeatures").value;
+      var maxC = document.getElementById("qcMaxCounts").value;
+      var maxMt = document.getElementById("qcMaxMt").value;
+      var url = PYTHON_API + "/qc_preview?min_features=" + minF + "&max_features=" + maxF +
+        "&max_counts=" + maxC + "&max_percent_mt=" + maxMt;
+      fetch(url)
+        .then(function(r) { return r.json(); })
+        .then(function(data) {
+          if (data.error) {
+            qcPreviewEl.textContent = data.error;
+            return;
+          }
+          var s = data.stats;
+          qcPreviewEl.textContent =
+            "Preview: keep " + data.n_keep + " / " + data.n_total + " barcodes (" + data.n_removed + " removed). " +
+            "Below min. features: " + s.low_feat + " | Above max. features: " + s.high_feat + " | " +
+            "Above max. counts: " + s.high_counts + " | Above max. mito: " + s.high_mt;
+        })
+        .catch(function() {
+          qcPreviewEl.textContent = "Cannot reach server. Start DigitalDissection.py.";
+        });
+    }
+
+    // Buttons
+    document.getElementById("btnQCFilter").addEventListener("click", function() {
+      qcModal.classList.add("is-open");
+      updateQCPreview();
+    });
+
+    [ "qcMinFeatures", "qcMaxFeatures", "qcMaxCounts", "qcMaxMt" ].forEach(function(id) {
+      document.getElementById(id).addEventListener("input", updateQCPreview);
+      document.getElementById(id).addEventListener("change", updateQCPreview);
+    });
+
+    document.getElementById("qcCancel").addEventListener("click", function() {
+      qcModal.classList.remove("is-open");
+    });
+
+    document.getElementById("qcApply").addEventListener("click", async function() {
+
+      const rawMin = document.getElementById("qcMinFeatures").value;
+      const rawMax = document.getElementById("qcMaxFeatures").value;
+      const rawMaxCounts = document.getElementById("qcMaxCounts").value;
+      const rawMaxMt = document.getElementById("qcMaxMt").value;
+
+      const min_features = rawMin == "" ? 500 : parseInt(rawMin, 10);
+      const max_features = rawMax == "" ? 10000 : parseInt(rawMax, 10);
+      const max_counts = rawMaxCounts == "" ? 100000 : parseInt(rawMaxCounts, 10);
+      const max_percent_mt = rawMaxMt == "" ? 25 : parseFloat(rawMaxMt);
+
+      var payload = {
+        min_features: min_features,
+        max_features: max_features,
+        max_counts: max_counts,
+        max_percent_mt: max_percent_mt
+      };
+      try {
+        var resp = await fetch(PYTHON_API + "/qc_apply", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        var data = await resp.json();
+        if (data.error) {
+          alert(data.error);
+          return;
+        }
+        qcModal.classList.remove("is-open");
+        if (document.getElementById("statusPositions").textContent) {
+          document.getElementById("statusPositions").textContent =
+            document.getElementById("statusPositions").textContent.replace(/\d+ spots[^)]*/, data.n_spots + " spots (after QC)");
+        }
+        window.barcodeToSpotMap = null;
+        refreshTissueSpotOverlay();
+      } catch (err) {
+        alert("Apply failed: " + (err.message || err));
+      }
+    });
+
+    // Violin plot selection
+    document.getElementById("txtViolinGenes").addEventListener("input", function() {
+      var genes = this.value.split(",")
+      .map(function(gene) {return gene.trim();})
+      .filter(function(gene) {return gene.length > 0;});
+      window.violinGenes = genes;
+    });
+
+
+    // Generate Barchart
+    document.getElementById("btnGenerateBarchart").addEventListener("click", function() {
+      var roi = (window.roiList).filter(function(r) {return r.show;});
+      var barcodes = [];
+      roi.forEach(function(selected) {
+            selected.spots.forEach(function(s) {barcodes.push(s.barcode);});
+      });
+      var mode = document.getElementById("cmbAggregate").value;
+      var topN = parseInt(document.getElementById("spnTopN").value, 10);
+      var logBase = document.getElementById("cmbDataTransformation").value;
+      var filteredGenePrefixes = getFilteredGenePrefixesGraphs();
+
+
+      fetch(PYTHON_API + "/barchart", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          barcodes: barcodes,
+          mode: mode,
+          top_n: topN,
+          log_base: logBase,
+          filtered_gene_prefixes: filteredGenePrefixes
+        })
+      })
+      .then(function(response) {return response.json();})
+      .then(function(data) {
+        var win = window.open("", "_blank", "width=800,height=600,left=100,top=80,scrollbars=yes,resizable=yes");
+        var doc = win.document;
+        doc.open();
+        var parts = [];
+        parts.push("<!DOCTYPE html><html><head><meta charset=\"UTF-8\"><title>Bar chart</title></" + "head>");
+        parts.push("<body style=\"margin:0;font-family:sans-serif;\"><div id=\"plot\" style=\"width:100%;height:100vh;\"></" + "div></" + "body></" + "html>");
+        doc.write(parts.join(""));
+        doc.close();
+
+        var plotlyScript = doc.createElement("script");
+        plotlyScript.src = "https://cdn.plot.ly/plotly-2.27.0.min.js";
+        plotlyScript.onload = function() {
+          win.Plotly.newPlot("plot",
+            [{x: data.gene_names, y: data.values, type: "bar", marker: {color: "#0a8dbc"}}],
+            {title: data.title, xaxis: {title: "Gene", tickangle: -65}, yaxis: {title: "Log Expression (Count per 10k)"}, margin: {b: 120}},
+            {scrollZoom: true, displayModeBar: true, responsive: true, displaylogo: false, toImageButtonOptions: {format: "png", filename: "barchart", scale: 3}}
+          );
+        };
+        doc.head.appendChild(plotlyScript);
+
+      })
+      .catch(function(err) {
+        console.error("Barchart error:", err);
+        alert("Barchart error: " + (err.message || err));
+      });
+    });
+
+    // Generate heatmap
+    document.getElementById("btnGenerateHeatmap").addEventListener("click", function() {
+      var roi = (window.roiList).filter(function(r) {return r.show;});
+      if (roi.length < 2) {
+        alert("At least 2 ROIs are needed for the heatmap.");
+        return;
+      }
+      var barcodes = [];
+      var roi_labels = [];
+      roi.forEach(function(selected) {
+        var spotBarcodes = [];
+        selected.spots.forEach(function(s) {spotBarcodes.push(s.barcode);})
+        barcodes.push(spotBarcodes);
+        roi_labels.push(selected.label);
+      });
+      var mode = document.getElementById("cmbAggregate").value;
+      var topN = parseInt(document.getElementById("spnTopN").value, 10);
+      var logBase = document.getElementById("cmbDataTransformation").value;
+      var filteredGenePrefixes = getFilteredGenePrefixesGraphs();
+
+
+      fetch(PYTHON_API + "/heatmap", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          barcodes: barcodes,
+          roi_labels: roi_labels,
+          mode: mode,
+          top_n: topN,
+          log_base: logBase,
+          filtered_gene_prefixes: filteredGenePrefixes
+        })
+      })
+      .then(function(response) {return response.json();})
+      .then(function(data) {
+        var win = window.open("", "_blank", "width=800,height=600,left=100,top=80,scrollbars=yes,resizable=yes");
+        var doc = win.document;
+        doc.open();
+        var parts = [];
+        parts.push("<!DOCTYPE html><html><head><meta charset=\"UTF-8\"><title>Heatmap</title></" + "head>");
+        parts.push("<body style=\"margin:0;font-family:sans-serif;\"><div id=\"plot\" style=\"width:100%;height:100vh;\"></" + "div></" + "body></" + "html>");
+        doc.write(parts.join(""));
+        doc.close();
+
+        var plotlyScript = doc.createElement("script");
+        plotlyScript.src = "https://cdn.plot.ly/plotly-2.27.0.min.js";
+        plotlyScript.onload = function() {
+          win.Plotly.newPlot("plot",
+            [{
+              z: data.matrix,
+              x: data.roi_labels,
+              y: data.gene_labels,
+              type: "heatmap",
+              colorscale: "RdBu_r",
+              colorbar: { title: "Log expr.", tickfont: { size: 11 } },
+              hovertemplate: "%{y} | %{x}: %{z:.2f}<extra></extra>"
+            }],
+            {title: data.title, xaxis: {title: "ROI"}, yaxis: {title: "Gene"}},
+            {scrollZoom: true, displayModeBar: true, responsive: true, displaylogo: false, toImageButtonOptions: {format: "png", filename: "heatmap", scale: 3}}
+          );
+        };
+        doc.head.appendChild(plotlyScript);
+      })
+      .catch(function(err) {
+        console.error("Heatmap error:", err);
+        alert("Heatmap error: " + (err.message || err));
+      });
+    });
+
+    // Generate Violinplot
+    document.getElementById("btnGenerateViolin").addEventListener("click", function() {
+      var roi = (window.roiList).filter(function(r) {return r.show;});
+      if (roi.length < 2) {
+        alert("At least 2 ROIs are needed for the Violin plot.");
+        return;
+      }
+      var barcodes = [];
+      var roi_labels = [];
+      roi.forEach(function(selected) {
+        var spotBarcodes = [];
+        selected.spots.forEach(function(s) {spotBarcodes.push(s.barcode);})
+        barcodes.push(spotBarcodes);
+        roi_labels.push(selected.label);
+      });
+      var logBase = document.getElementById("cmbDataTransformation").value;
+      var genes = window.violinGenes;
+
+      fetch(PYTHON_API + "/violinplot", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          barcodes: barcodes,
+          roi_labels: roi_labels,
+          log_base: logBase,
+          genes: genes
+        })
+      })
+      .then(function(response) {return response.json();})
+      .then(function(data) {
+        var win = window.open("", "_blank", "width=800,height=600,left=100,top=80,scrollbars=yes,resizable=yes");
+        var doc = win.document;
+        doc.open();
+        var parts = [];
+        parts.push("<!DOCTYPE html><html><head><meta charset=\"UTF-8\"><title>Violin</title></" + "head>");
+        parts.push("<body style=\"margin:0;font-family:sans-serif;\"><div id=\"plot\" style=\"width:100%;height:100vh;\"></" + "div></" + "body></" + "html>");
+        doc.write(parts.join(""));
+        doc.close();
+
+        var plotlyScript = doc.createElement("script");
+        plotlyScript.src = "https://cdn.plot.ly/plotly-2.27.0.min.js";
+        plotlyScript.onload = function() {
+            var roiLabels = data.roi_labels;
+            var genes = data.gene_labels;
+            var genePlot = data.gene_plot;
+
+            var traces = [];
+
+            for (var g = 0; g < genes.length; g++) {
+                var xs = [];
+                var ys = [];
+                var allRoiValues = genePlot[g];
+            
+                for (var roiIdx = 0; roiIdx < roiLabels.length; roiIdx++) {
+                    var roiLabel = roiLabels[roiIdx];
+                    var valuesPerRoi = allRoiValues[roiIdx];
+
+                    for (var k = 0; k < valuesPerRoi.length; k++) {
+                        xs.push(roiLabel);
+                        ys.push(valuesPerRoi[k]);
+                    }
+                }
+
+                traces.push({
+                    type: "violin",
+                    x: xs,
+                    y: ys,
+                    name: genes[g]
+                });
+            }
+
+            var layout = {
+            title: "Violin plot, log base: " + data.log_base,
+            xaxis: {title: "ROI"},
+            yaxis: {title: "Expression"},
+            violinmode: traces.length > 1 ? "group" : "overlay"
+            };
+
+            var config = {scrollZoom: true, displayModeBar: true, responsive: true, displaylogo: false, toImageButtonOptions: {format: "png", filename: "violin", scale: 3}};
+            win.Plotly.newPlot("plot", traces, layout, config);
+        };
+        doc.head.appendChild(plotlyScript);
+
+      })
+      .catch(function(err) {
+        console.error("Violin error:", err);
+        alert("Violin error: " + (err.message || err));
+      });
+    });
+
+    // Build barcode to spot map
+    async function ensureBarcodeToSpotMap() {
+      if (window.barcodeToSpotMap) return window.barcodeToSpotMap;
+
+      var response = await fetch(PYTHON_API + "/spots");
+      var spots = await response.json();
+
+      var map = {};
+      for (var i = 0; i < spots.length; i++) {
+        var s = spots[i];
+        map[s.barcode] = {x: Number(s.x), y: Number(s.y), cluster: "—"};
+      }
+
+      if (window.clusterSpots && window.clusterSpots.barcode) {
+        for (var j = 0; j < window.clusterSpots.barcode.length; j++) {
+          var barcode = window.clusterSpots.barcode[j];
+          if (!map[barcode])
+            continue;
+          map[barcode].cluster = String(window.clusterSpots.cluster[j]);
+        }
+      }
+
+      window.barcodeToSpotMap = map;
+      return map;
+    }
+
+    // Gene Search pop up
+    function openGeneSearchTablePopup(geneLookupData, barcodeToSpot) {
+      var win = window.open("", "_blank", "width=1100,height=750,left=100,top=80,scrollbars=yes,resizable=yes");
+      var doc = win.document;
+
+      doc.open();
+      var parts = [];
+      parts.push("<!DOCTYPE html><html><head><meta charset=\"UTF-8\"><title>Gene Lookup Results</title></" + "head>");
+      parts.push(
+      "<body style=\"margin:0;font-family:sans-serif;padding:12px;\">" +
+        "<h3 style=\"margin:0 0 10px 0;\">Gene Lookup Results</h3>" +
+        "<div id=\"metaLine\" style=\"margin-bottom:10px;color:#444;font-size:12px;\"></div>" +
+        "<div style=\"max-height:calc(100vh - 80px);overflow:auto;border:1px solid #ddd;\">" +
+          "<table style=\"width:100%;border-collapse:collapse;font-size:12px;\">" +
+            "<thead>" +
+              "<tr>" +
+                "<th style=\"padding:6px 8px;border-bottom:1px solid #eee;text-align:left;\">Gene</th>" +
+                "<th style=\"padding:6px 8px;border-bottom:1px solid #eee;text-align:left;\">Barcode</th>" +
+                "<th style=\"padding:6px 8px;border-bottom:1px solid #eee;text-align:right;\">X</th>" +
+                "<th style=\"padding:6px 8px;border-bottom:1px solid #eee;text-align:right;\">Y</th>" +
+                "<th style=\"padding:6px 8px;border-bottom:1px solid #eee;text-align:right;\">Raw Count</th>" +
+                "<th style=\"padding:6px 8px;border-bottom:1px solid #eee;text-align:right;\">Count Per 10K</th>" +
+                "<th style=\"padding:6px 8px;border-bottom:1px solid #eee;text-align:right;\">Log Count</th>" +
+                "<th style=\"padding:6px 8px;border-bottom:1px solid #eee;text-align:left;\">Cluster</th>" +
+              "</tr>" +
+            "</thead>" +
+            "<tbody id=\"popupGeneResultBody\"></tbody>" +
+          "</table>" +
+        "</div>" +
+      "</" + "body></" + "html>"
+      );
+      doc.write(parts.join(""));
+      doc.close();
+
+      var rows = [];
+      var nRows = 0;
+      (geneLookupData.results).forEach(function(result) {
+        for (var i = 0; i < result.barcodes.length; i++) {
+          var barcode = result.barcodes[i];
+          var s = barcodeToSpot[barcode] || { x: "—", y: "—", cluster: "—" };
+          rows.push(
+            "<tr>" +
+              "<td style='padding:6px 8px;border-bottom:1px solid #eee;text-align:left;'>" + result.gene + "</td>" +
+              "<td style='padding:6px 8px;border-bottom:1px solid #eee;text-align:left;'>" + barcode + "</td>" +
+              "<td style='padding:6px 8px;border-bottom:1px solid #eee;text-align:right;'>" + s.x + "</td>" +
+              "<td style='padding:6px 8px;border-bottom:1px solid #eee;text-align:right;'>" + s.y + "</td>" +
+              "<td style='padding:6px 8px;border-bottom:1px solid #eee;text-align:right;'>" + result.raw_counts[i] + "</td>" +
+              "<td style='padding:6px 8px;border-bottom:1px solid #eee;text-align:right;'>" + Number(result.cp10k[i]).toFixed(2) + "</td>" +
+              "<td style='padding:6px 8px;border-bottom:1px solid #eee;text-align:right;'>" + Number(result.log_expression[i]).toFixed(3) + "</td>" +
+              "<td style='padding:6px 8px;border-bottom:1px solid #eee;text-align:left;'>" + s.cluster + "</td>" +
+            "</tr>"
+          );
+          nRows += 1;
+        }
+      });
+
+      doc.getElementById("popupGeneResultBody").innerHTML = rows.join("");
+      doc.getElementById("metaLine").textContent =
+        "Genes: " + (geneLookupData.results ? geneLookupData.results.length : 0) + " | Rows: " + nRows;
+    }
+
+    // Gene Search
+    document.getElementById("btnGeneSearch").addEventListener("click", async function() {
+      var genes = document.getElementById("geneSearchInput").value.split(",")
+      .map(function(gene) {return gene.trim();})
+      .filter(function(gene) {return gene.length > 0;})
+
+      var barcodes = [];
+      var selectedRois = window.roiList.filter(function(r) {return r.show;});
+
+
+      if (selectedRois.length == 0) {
+        const barcodeResponse = await fetch(PYTHON_API + "/barcodes", {method: "GET"})
+        const barcodeData = await barcodeResponse.json();
+        barcodes = barcodeData.barcodes;
+      } else {
+        barcodes = selectedRois.flatMap(function(roi) {
+          return roi.spots.map(function(s) {return s.barcode;});
+        })
+      }
+
+      // TODO: May set this to a default log value
+      // Uses the same data transformation in the parameters
+      var logBase = document.getElementById("cmbDataTransformation").value;
+
+      const geneLookupResponse = await fetch(PYTHON_API + "/gene_lookup", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({genes: genes, barcodes: barcodes, log_base: logBase})
+      })
+      const geneLookupData = await geneLookupResponse.json();
+
+      window.lastGeneSearchResult = geneLookupData;
+
+      var geneSelect = document.getElementById("cmbGeneVisualize");
+      geneSelect.innerHTML = "";
+
+      geneLookupData.results.forEach(function(r, idx) {
+        var opt = document.createElement("option");
+        opt.value = r.gene;
+        opt.textContent = r.gene;
+        if (idx == 0) opt.selected = true;
+        geneSelect.appendChild(opt);
+      });
+
+      var barcodeToSpot = await ensureBarcodeToSpotMap();
+      document.getElementById("btnGeneVisualize").style.display = "block";
+      document.getElementById("cmbGeneVisualize").style.display = "block";
+
+      openGeneSearchTablePopup(geneLookupData, barcodeToSpot);
+    });
+
+    // Gene Visualize
+    document.getElementById("btnGeneVisualize").addEventListener("click", async function() {
+
+      var selectedGene = document.getElementById("cmbGeneVisualize").value;
+
+      var selectedRois = window.roiList.filter(function(r) {return r.show;});
+      var roiBarcodes = [];
+      if (selectedRois.length == 0) {
+        const barcodeResponse = await fetch(PYTHON_API + "/barcodes", {method: "GET"})
+        const barcodeData = await barcodeResponse.json();
+        roiBarcodes = barcodeData.barcodes;
+      } else {
+        roiBarcodes = selectedRois.flatMap(function(roi) {
+          return roi.spots.map(function(s) {return s.barcode;});
+        })
+      }
+
+      var logBase = document.getElementById("cmbDataTransformation").value;
+      var resp = await fetch(PYTHON_API + "/gene_lookup", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ genes: [selectedGene], barcodes: roiBarcodes, log_base: logBase })
+      });
+      var data = await resp.json();
+      if (!data.results || !data.results.length) return;
+
+      var result = data.results[0];
+
+      var barcodeToSpot = await ensureBarcodeToSpotMap();
+
+      var x = [];
+      var y = [];
+      var barcodes = [];
+      var expr = [];
+
+      for (var i = 0; i < result.barcodes.length; i++) {
+        var bc = result.barcodes[i];
+        var point = barcodeToSpot[bc];
+        if (!point) continue;
+        x.push(point.x);
+        y.push(point.y);
+        barcodes.push(bc);
+        expr.push(Number(result.log_expression[i]));
+      }
+
+      window.geneExpressionOverlay = {
+        label: selectedGene + " (log expr)",
+        x: x,
+        y: y,
+        barcode: barcodes,
+        expr: expr
+      };
+
+      window.spotColorMode = "gene_expression";
+      refreshTissueSpotOverlay();
+    });
+
+    // Graph Filter options
+    document.getElementById('btnGraphFilterOptions').addEventListener('click', function(event) {
+      event.stopPropagation();
+      if (document.getElementById('graphFilterCheckboxDropdown').style.display == 'block') {
+        document.getElementById('graphFilterCheckboxDropdown').style.display = 'none';
+      } else {
+        document.getElementById('graphFilterCheckboxDropdown').style.display = 'block';
+      }
+    });
+
+    document.addEventListener('click', function() {
+      document.getElementById('graphFilterCheckboxDropdown').style.display = 'none';
+    });
+
+    document.getElementById('graphFilterCheckboxDropdown').addEventListener('click', function(event) {
+        event.stopPropagation();
+    });
+
+    // Cluster settings
+    // Cluster method selection
+    document.getElementById("cmbCluster").addEventListener("change", function() {
+      if (this.selectedOptions[0].value === "Louvain") {
+        window.clusterMethod = 1;
+      } else if (this.selectedOptions[0].value === "Louvain with Multilevel") {
+        window.clusterMethod = 2;
+      } else if (this.selectedOptions[0].value === "SLM (Smart Local Moving)") {
+        window.clusterMethod = 3;
+      } else if (this.selectedOptions[0].value === "Leiden") {
+        window.clusterMethod = 4;
+      }
+    });
+
+    // Cluster cell size
+    document.getElementById('spnNcells').addEventListener('input', function() {
+      window.ncells = parseInt(this.value, 10);
+    });
+
+    // Cluster resolution
+    document.getElementById('spnResolution').addEventListener('input', function() {
+      window.resolution = parseFloat(this.value);
+    });
+
+    // Run cluster button
+    document.getElementById('btnRunCluster').addEventListener('click', function() {
+      fetch(PYTHON_API + "/run_cluster", {
+        headers: {"Content-Type": "application/json"},
+        method: "POST",
+        body: JSON.stringify({
+          clusterMethod: window.clusterMethod,
+          ncells: window.ncells,
+          resolution: window.resolution,
+          spatial_aware_clustering: window.spatial_aware_clustering
+        })
+      })
+      .then(function(response) {return response.json();})
+      .then(function(data) {
+        window.clusterSpots = data.spots;
+        var spot = data.spots;
+        window.seuratClusterSpots = {
+          barcode: spot.barcode.slice(),
+          x: spot.x.slice(),
+          y: spot.y.slice(),
+          cluster: spot.cluster.slice()
+        };
+        window.barcodeToSpotMap = null;
+        window.topicTypes = null;
+        window.selectedClusterId = null;
+        window.spotColorMode = 'Discrete';
+        refreshTissueSpotOverlay();
+      })
+      .catch(function(err) {
+        console.error("Clustering error:", err);
+        alert("Clustering error: " + (err.message || err));
+      })
+    });
+
+    document.getElementById('btnDisplayClusters').addEventListener('click', function() {
+      if (!window.seuratClusterSpots) { alert("Run clustering first."); return; }
+      window.clusterSpots = window.seuratClusterSpots;
+      window.topicTypes = null;
+      window.selectedClusterId = null;
+      window.spotColorMode = 'Discrete';
+      refreshTissueSpotOverlay();
+    });
+
+    // Gene Filter Proteinarium options
+    document.getElementById('btnFilterOptions').addEventListener('click', function(event) {
+      event.stopPropagation();
+      if (document.getElementById('filterCheckboxDropdown').style.display == 'block') {
+        document.getElementById('filterCheckboxDropdown').style.display = 'none';
+      } else {
+        document.getElementById('filterCheckboxDropdown').style.display = 'block';
+      }
+    });
+
+    document.addEventListener('click', function() {
+      document.getElementById('filterCheckboxDropdown').style.display = 'none';
+    });
+
+    document.getElementById('filterCheckboxDropdown').addEventListener('click', function(event) {
+        event.stopPropagation();
+    });
+
+    
+    // Run Proteinarium
+    document.getElementById('btnRunProteinarium').addEventListener('click', async function() {
+        var barcodes = window.roiList.flatMap(function(roi) {
+            return roi.spots.map(function(s) {return s.barcode;});
+        })
+        var top_n = parseInt(document.getElementById("topGenesProteinarium").value, 10);
+
+        if (!barcodes.length) {
+            barcodes = window.clusterSpots.barcode;
+        }
+
+        var filteredGenesProteinarium = [];
+        if (document.getElementById('filterMT').checked) filteredGenesProteinarium.push('MT-');
+        if (document.getElementById('filterRibosomal').checked) filteredGenesProteinarium.push('RPS');
+        if (document.getElementById('filterRibosomal').checked) filteredGenesProteinarium.push('RPL');
+        if (document.getElementById('filterLINC').checked) filteredGenesProteinarium.push('LINC');
+        if (document.getElementById('filterLOC').checked) filteredGenesProteinarium.push('LOC');
+        if (document.getElementById('filterORF').checked) filteredGenesProteinarium.push('ORF');
+        if (document.getElementById('filtermiRNA').checked) filteredGenesProteinarium.push('MIR');
+
+        var popupWin;
+        // Open popup on click so the browser does not block it
+        if (window.popUpWindow && !window.popUpWindow.closed) {
+            popupWin = window.popUpWindow;
+        } else {
+            popupWin = window.open("", "_blank", "width=880,height=620,left=100,top=80,scrollbars=yes,resizable=yes");
+            window.popUpWindow = popupWin
+        }
+
+        if (popupWin) {
+            var popupDoc = popupWin.document;
+            popupDoc.open();
+            var popupParts = [];
+            popupParts.push("<!DOCTYPE html><html><head><meta charset=\"UTF-8\"><title>Dendrogram</title></" + "head>");
+            popupParts.push("<body style=\"margin:2rem;font-family:sans-serif;background:#fff;color:#333\">");
+            popupParts.push("<p>Running Proteinarium, please wait...</p>");
+            popupParts.push("</" + "body></" + "html>");
+            popupDoc.write(popupParts.join(""));
+            popupDoc.close();
+        }
+        window.popUpWindow = popupWin
+
+        fetch(PYTHON_API + "/run_proteinarium", {
+          headers: {"Content-Type": "application/json"},
+          method: "POST",
+          body: JSON.stringify({
+            barcodes: barcodes,
+            top_n: top_n,
+            filteredGenesProteinarium: filteredGenesProteinarium,
+            maxVerticesToRender: 50,
+            metaClusterThreshold: 0.8,
+            bootstrappingRounds: 0,
+            maxPathLength: 3,
+            repulsionConstant: 1.2
+          })
+        })
+        .then(function(response) { return response.json(); })
+        .then(function(data) {
+            if (data.status == "success" && data.dendrogram_image_url) {
+                window.currentJobID = data.job_id;
+                window.dendrogramUrl = PYTHON_API + data.dendrogram_image_url;
+                window.popUpWindow = showDendrogramImage(window.dendrogramUrl + "&_=" + Date.now(), popupWin);
+            } else {
+                alert("Proteinarium did not return an image.");
+            }
+        })
+        .catch(function(err) {
+            if (popupWin && !popupWin.closed) {
+                popupWin.document.body.innerHTML = "<p>Error: " + (err.message || String(err)) + "</" + "p>";
+            } else {
+                alert("Proteinarium error: " + (err.message || String(err)));
+            }
+        });
+      });
+
+      // Display Dendrogram
+      document.getElementById('btnShowDendrogram').addEventListener('click', function() {
+        if (!window.dendrogramUrl) {
+            alert("Please run Proteinarium first");
+            return;
+        }
+        window.popUpWindow = showDendrogramImage(window.dendrogramUrl + "&_=" + Date.now(), window.popUpWindow);
+      });
+
+      // Generate PPI Network
+      document.getElementById('btnGeneratePPINetwork').addEventListener('click', async function() {
+        window.clusterGraphData = [];
+        var clusterIds = document.getElementById('PPI-network-input').value.trim();
+        clusterIds = clusterIds.split(',');
+        clusterIds = clusterIds.map(function(c) {return c.trim();})
+        clusterIds = clusterIds.filter(function(c) {return c.length > 0;})
+
+        var jobID = window.currentJobID;
+        var container1 = document.getElementById('clusterContainer1');
+        var container2 = document.getElementById('clusterContainer2');
+        var comparisonToggleLabel = document.getElementById('btnComparePPINetwork');
+
+        if (clusterIds.length == 0) {
+          alert('Please enter a cluster ID');
+          return;
+        }
+        if (clusterIds.length <= 1) {
+            container2.style.display = 'none';
+            comparisonToggleLabel.style.display = 'none';
+        }
+        if (clusterIds.length > 2) {
+          alert('Maximum 2 clusters allowed');
+          return;
+        }
+        if (!jobID) {
+          alert('Please run Proteinarium first');
+          return;
+        }
+        if (clusterIds.length == 2) {
+            container2.style.display = 'block';
+            comparisonToggleLabel.style.display = 'flex';
+        }
+        
+        for (var i = 0; i < clusterIds.length; i++) {
+          if (i == 0) {
+            var container = container1;
+          } else {
+            var container = container2;
+          }
+          container.innerHTML = "<p style='text-align:center; padding:2rem;'>Generating PPI network graph for" + clusterIds[i] + "...</p>";
+
+         var proteinariumResponse = await fetch(PYTHON_API + "/proteinarium/command", {
+            headers: {"Content-Type": "application/json"},
+            method: "POST",
+            body: JSON.stringify({
+              job_id: jobID,
+              cluster_id: clusterIds[i]
+            })
+          });
+
+          var proteinariumData = await proteinariumResponse.json();
+          if (!proteinariumResponse.ok) {
+            throw new Error('Failed to generate PPI network graph');
+          }
+
+          var graphResponse = await fetch(PYTHON_API + "/proteinarium/graph_data?job_id=" + encodeURIComponent(jobID) + "&cluster_id=" + encodeURIComponent(clusterIds[i]) + "&_=" + Date.now());
+          if (!graphResponse.ok) {
+            throw new Error('Failed to fetch PPI network graph data');
+          }
+          var graphData = await graphResponse.json();
+          window.clusterGraphData.push({clusterId: clusterIds[i], graphData: graphData, container: container});
+        }
+        for (var i = 0; i < window.clusterGraphData.length; i++) {
+          var inst = renderInteractiveGraph(window.clusterGraphData[i].container, window.clusterGraphData[i].graphData, window.clusterGraphMode || '2D', window.clusterGraphData[i].clusterId);
+          window.clusterGraphData[i].instance = inst;
+        }
+      });
+
+      // Compare PPI Network Button
+      document.getElementById('btnComparePPINetwork').addEventListener('click', function() {
+        window.comparisonColorMode = !window.comparisonColorMode;
+        window.clusterGraphData.forEach(function(item) {
+          item.instance = renderInteractiveGraph(item.container, item.graphData, window.clusterGraphMode || '2D', item.clusterId);
+        });
+      });
+
+      // Drug repurposing table
+      document.getElementById('btnTopNHubGenes').addEventListener('click', async function() {
+        var network_clusters = document.getElementById('PPI-network-input').value.trim();
+        var clusterList = network_clusters.split(',').map(function(s) { return s.trim(); }).filter(Boolean);
+        window.drugGroupIndex = 0;
+        window.drugClusterList = clusterList;
+
+        if (clusterList.length > 1) {
+            document.getElementById('btnSwitchDrugGroup').style.display = '';
+        } else {
+            document.getElementById('btnSwitchDrugGroup').style.display = 'none';
+        }
+
+        await loadHubGenesForCluster(clusterList[0]);
+      });
+
+      // Switch Drug Group Button
+      document.getElementById('btnSwitchDrugGroup').addEventListener('click', async function() {
+        var clusterList = window.drugClusterList;
+        if (!clusterList || clusterList.length < 2) return;
+        window.drugGroupIndex = (window.drugGroupIndex + 1) % clusterList.length;
+        await loadHubGenesForCluster(clusterList[window.drugGroupIndex]);
+      });
+
+
+    // 2D View Button
+    document.getElementById('view2D').addEventListener('click', function() {
+      if (window.clusterGraphMode !== '2D' && window.clusterGraphData) {
+        window.clusterGraphData.forEach(function(item) {
+            item.instance = renderInteractiveGraph(item.container, item.graphData, '2D', item.clusterId);
+        });
+      }
+    });
+    
+    // 3D View Button
+    document.getElementById('view3D').addEventListener('click', function() {
+      if (window.clusterGraphMode !== '3D' && window.clusterGraphData) {
+        window.clusterGraphData.forEach(function(item) {
+            item.instance = renderInteractiveGraph(item.container, item.graphData, '3D', item.clusterId);
+        });
+      }
+    });
+
+    // Custom Reference File Upload Button + tissue option filtering
+    document.getElementById('cmbAnnotationMethod').addEventListener('change', function() {
+      var isCustom = this.value === 'CustomReference';
+      var isGSEA = this.value === 'GSEA';
+      document.getElementById('btnUploadReferenceFile').style.display = isCustom ? 'inline-block' : 'none';
+      document.getElementById('inputReferenceFile').style.display = 'none';
+
+      var tissueSelect = document.getElementById('cmbTissueType');
+      tissueSelect.parentElement.style.display = isCustom ? 'none' : '';
+
+      // GSEA only has Lung and Liver files for now — hide the rest
+      var options = tissueSelect.options;
+      for (var i = 0; i < options.length; i++) {
+        var val = options[i].value;
+        var hide = isGSEA && val !== 'Lung' && val !== 'Liver';
+        options[i].style.display = hide ? 'none' : '';
+        options[i].disabled = hide;
+      }
+      // Reset to Lung if the current selection got hidden
+      if (tissueSelect.selectedOptions[0] && tissueSelect.selectedOptions[0].disabled) {
+        tissueSelect.value = 'Lung';
+      }
+      window.tissueTypeData = tissueSelect.value;
+    });
+
+    document.getElementById('cmbTissueType').addEventListener('change', function() {
+      window.tissueTypeData = this.value;
+    });
+
+
+    document.getElementById('btnRunSpatialDomainDetection').addEventListener('click', async function() {
+
+    var annotationMethod = document.getElementById('cmbAnnotationMethod').value;
+    if (annotationMethod === 'CustomReference' && !window.customReferenceUploaded) {
+        alert('Please upload a reference file first.');
+        return;
+    }
+
+    if (document.getElementById('cmbDeconvolutionMethod').value == 'CARD') {
+        var min_count_gene = document.getElementById('spnMinCountGeneCARD').value;
+        var min_count_spot = document.getElementById('spnMinCountSpotCARD').value;
+        var min_markers = document.getElementById('spnMinMarkersCARD').value;
+        var topK = document.getElementById('spnTopKCARD').value;
+        if (Number(min_markers) < 20) {
+            alert('20 minimum marker genes required.');
+            return;
+        }
+        window.clusterAvgProportionsCARD = {};
+
+        var annotationMethod = document.getElementById('cmbAnnotationMethod').value;
+
+        var response = await fetch(PYTHON_API + '/run_CARD', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({
+            min_count_gene: min_count_gene || 100,
+            min_count_spot: min_count_spot || 5,
+            min_markers: min_markers || 20,
+            topK: topK || 50,
+            annotationMethod: annotationMethod,
+            tissueType: window.tissueTypeData
+            })
+        });
+        var deconvolveData = await response.json();
+
+        if (!response.ok || deconvolveData.error) {
+            alert(deconvolveData.error || 'Request failed');
+            return;
+        }
+        var barcodes = deconvolveData.barcodes;
+        if (!barcodes || !Array.isArray(barcodes)) {
+            alert('Invalid response: missing barcodes');
+            return;
+        }
+        var barcodeTopicMatrix = deconvolveData.theta;
+        var topicTypes = deconvolveData.topicTypes;
+        var x = deconvolveData.x;
+        var y = deconvolveData.y;
+        var maxTopics = [];
+        var barcodesPerTopic = {};
+        var topTopicsPerBarcode = {};
+        var topTopicsPerBarcodeProportions = {};
+        var barcodeProportions = [];
+        window.topicTypes = topicTypes;
+
+        for (var i = 0; i < barcodes.length; i++) {
+            var spot = barcodeTopicMatrix[i];
+            barcodeProportions.push(spot);
+
+            var indices = spot.map(function(v, idx) {return idx;});
+            indices.sort(function(a, b) {return spot[b] - spot[a];});
+            var allTopicsSorted = indices;
+            topTopicsPerBarcode[barcodes[i]] = allTopicsSorted;
+            topTopicsPerBarcodeProportions[barcodes[i]] = spot;
+
+            var maxTopic = spot.indexOf(Math.max.apply(null, spot));
+
+            maxTopics.push(String(maxTopic));
+
+            barcodesPerTopic[maxTopic] = barcodesPerTopic[maxTopic] || [];
+            barcodesPerTopic[maxTopic].push(barcodes[i]);
+
+        }
+
+
+        // Merge duplicate topic labels
+        var mergedBarcodesPerTopic = {};
+        var topicPvalues = deconvolveData.topicPvalues || [];
+        var mergedPvalues = {};
+        for (var topicIdx in barcodesPerTopic) {
+            var rawLabel = topicTypes[topicIdx];
+            mergedBarcodesPerTopic[rawLabel] = mergedBarcodesPerTopic[rawLabel] || [];
+            mergedBarcodesPerTopic[rawLabel] = mergedBarcodesPerTopic[rawLabel].concat(barcodesPerTopic[topicIdx]);
+            // Maximum p-value is kept when multiple topics are merged to same label
+            var pv = topicPvalues[topicIdx] != null ? topicPvalues[topicIdx] : 1;
+            if (mergedPvalues[rawLabel] == null || pv > mergedPvalues[rawLabel]) {
+                mergedPvalues[rawLabel] = pv;
+            }
+        }
+
+        barcodesPerTopic = mergedBarcodesPerTopic;
+        for (var m = 0; m < maxTopics.length; m++) {
+            var rawLabel = topicTypes[maxTopics[m]];
+            maxTopics[m] = rawLabel
+        }
+
+        var topTopicsPerCluster = {};
+        var clusterAvgProportionsCARD = {};
+
+        for (var topic in barcodesPerTopic) {
+            var clusterSums = {};
+            var barcodeList = barcodesPerTopic[topic];
+            for (var i = 0; i < barcodeList.length; i++) {
+                var barcode = barcodeList[i];
+                var proportions = topTopicsPerBarcodeProportions[barcode];
+                for (var j = 0; j < topicTypes.length; j++) {
+                    var topicType = topicTypes[j];
+                    clusterSums[j] = (clusterSums[j] || 0) + proportions[j];
+                }
+            }
+            var clusterAverages = {};
+            var nBarcodes = barcodeList.length;
+            for (var cluster in clusterSums) {
+                clusterAverages[cluster] = clusterSums[cluster] / Math.max(1, nBarcodes);
+            }
+
+            var sorted = Object.keys(clusterAverages).sort(function(a, b) {return clusterAverages[b] - clusterAverages[a];});
+            topTopicsPerCluster[topic] = sorted;
+            clusterAvgProportionsCARD[topic] = sorted.map(function(k) {return clusterAverages[k];});
+
+        }
+
+        window.clusterSpots = {barcode: barcodes, x: x, y: y, cluster: maxTopics};
+        window.deconvolutionProportions = barcodeProportions;
+        window.deconvolutionClusterSpots = window.clusterSpots;
+        window.deconvolutionTopicTypes = topicTypes;
+
+        var CARDClusterListContent = '';
+        // var STdeconvolveProportionListContent = '';
+
+        document.getElementById('CARDClusterList').innerHTML = '<div style="display: grid; grid-template-columns: 1fr 0.7fr 0.7fr; gap: 6px; padding: 2px 0; margin-bottom: 2px; font-weight: 600; font-size: 11px; border-bottom: 2px solid #ddd;">' +
+            '<div>Deconvolution ID</div><div>Cluster Size</div><div>p-value</div></div>';
+
+        var clusterIds = Object.keys(barcodesPerTopic).sort();
+        for (var idx = 0; idx < clusterIds.length; idx++) {
+            var topicId = clusterIds[idx];
+            var size = barcodesPerTopic[topicId].length;
+            var pval = mergedPvalues[topicId];
+            var pvalDisplay = pval != null ? (pval < 0.001 ? pval.toExponential(2) : pval.toFixed(3)) : '—';
+            document.getElementById('CARDClusterList').innerHTML += '<div style="display: grid; grid-template-columns: 1fr 0.7fr 0.7fr; gap: 12px; padding: 6px 0; font-size: 11px; border-bottom: 1px solid #eee; cursor: pointer;" data-topic="' + topicId + '" onclick="window.showClusterTopTopicsCARD(\'' + topicId.replace(/'/g, "\\'") + '\')">' +
+            '<div>' + topicId + '</div><div>' + size + '</div><div>' + pvalDisplay + '</div></div>';
+        }
+
+        if (window.selectedClusterId !== null && window.selectedClusterId !== undefined && clusterIds.indexOf(String(window.selectedClusterId)) >= 0) {
+          setVizRowSelected('CARDClusterList', 'data-topic', window.selectedClusterId);
+        }
+
+        window.componentRankings = deconvolveData.componentRankings || [];
+        renderCARDLatentComponentsTable();
+
+
+        window.topTopicsPerCluster = topTopicsPerCluster;
+        window.clusterAvgProportionsCARD = clusterAvgProportionsCARD;
+        document.getElementById('CARDResults').style.display = 'block';
+        document.getElementById('CODAtransformResults').style.display = 'block';
+        document.getElementById('exportContainer').style.display = '';
+
+    }});
+
+    // Show Proportions
+    document.getElementById('btnShowCARDProportions').addEventListener('click', function() {
+        if (window.deconvolutionClusterSpots && window.deconvolutionTopicTypes) {
+          window.clusterSpots = window.deconvolutionClusterSpots;
+          window.topicTypes = window.deconvolutionTopicTypes;
+        }
+        window.spotColorMode = 'proportion';
+        refreshTissueSpotOverlay();
+    });
+
+    // Show Deconvolution Results
+    document.getElementById('btnShowDeconvolutionResults').addEventListener('click', function() {
+        if (window.deconvolutionClusterSpots && window.deconvolutionTopicTypes) {
+          window.clusterSpots = window.deconvolutionClusterSpots;
+          window.topicTypes = window.deconvolutionTopicTypes;
+        }
+        window.selectedClusterId = null;
+        window.spotColorMode = 'Discrete';
+        refreshTissueSpotOverlay();
+    });
+
+    // Reset Deconvolution graphics
+    document.getElementById('btnCARDreset').addEventListener('click', function() {
+      window.selectedClusterId = null;
+      window.spotColorMode = null;
+      clearVizRowSelectedIn(['CARDClusterList', 'compositionClusterList', 'compositionDetails']);
+      refreshTissueSpotOverlay();
+      updateChatContextStatus();
+    });
+
+    // Export Latent Component Gene Matrix
+    document.getElementById('btnExportLatentGenes').addEventListener('click', function() {
+      var a = document.createElement('a');
+      a.href = PYTHON_API + '/download_latent_genes';
+      a.download = 'latent_component_genes.csv';
+      a.click();
+    });
+
+    // Transform Data for CODA correlation analysis
+    document.getElementById('btnCODAtransform').addEventListener('click', async function() {
+        window.spearman_corr_matrix = null;
+        window.corr_cell_types = null;
+        window.morans_i = null;
+        var spearmanBtn = document.getElementById('btnCODASpearman');
+        if (spearmanBtn) spearmanBtn.disabled = true;
+        document.getElementById('CODAstatus').textContent = 'Transforming...';
+
+        const proportions = window.deconvolutionProportions;
+        const cell_types = window.topicTypes;
+        const barcodes = window.clusterSpots.barcode;
+        const x = window.clusterSpots.x;
+        const y = window.clusterSpots.y;
+        const method = document.getElementById('cmbCODTransformationFunction').value;
+
+        const response = await fetch(PYTHON_API + '/CODA_transform', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({
+              proportions: proportions, 
+              cell_types: cell_types,
+              method: method})
+        });
+
+        const data = await response.json();
+        var CODAtransformed = data.transformed;
+        var CODAcell_types = data.cell_types;
+        document.getElementById('CODAstatus').textContent = 'Transformed using ' + method + ' (computing correlation...)';
+
+        const response_correlation = await fetch(PYTHON_API + '/CODA_correlation', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({
+              X_transform: CODAtransformed, 
+              cell_types: CODAcell_types, 
+              x: x, 
+              y: y, 
+              barcodes: barcodes})
+        });
+        const data_correlation = await response_correlation.json();
+        window.spearman_corr_matrix = data_correlation.spearman_corr_matrix;
+        window.corr_cell_types = data_correlation.cell_types;
+        window.morans_i = data_correlation.morans_i;
+        document.getElementById('CODAstatus').textContent = 'Correlation ready (' + method + ')';
+        if (spearmanBtn) spearmanBtn.disabled = false;
+    });
+
+    document.getElementById('btnCODASpearman').addEventListener('click', async function() {
+      var matrix = window.spearman_corr_matrix;
+      var labels = window.corr_cell_types;
+      if (!matrix || !labels) {
+        alert("Spearman correlation not ready yet. Click 'Transform Data' and wait for 'Correlation ready'.");
+        return;
+      }
+
+      var win = window.open("", "_blank", "width=800,height=700,scrollbars=yes,resizable=yes");
+      if (!win) {
+        alert("Popup blocked. Please allow popups for this page to view the correlation heatmap.");
+        return;
+      }
+      var doc = win.document;
+      doc.open();
+      var parts = [];
+      parts.push("<!DOCTYPE html><html><head><meta charset=\"UTF-8\"><title>CoDA Correlation</" + "title></" + "head>");
+      parts.push("<body style=\"margin:0;font-family:sans-serif;\"><div id=\"plot\" style=\"width:100%;height:100vh;\"></" + "div></" + "body></" + "html>");
+      doc.write(parts.join(""));
+      doc.close();
+
+      var plotlyScript = doc.createElement("script");
+      plotlyScript.src = "https://cdn.plot.ly/plotly-2.27.0.min.js";
+      plotlyScript.onload = function() {
+        win.Plotly.newPlot("plot",
+          [{
+            z: matrix,
+            x: labels,
+            y: labels,
+            type: "heatmap",
+            colorscale: "RdBu",
+            zmid: 0,
+            zmin: -1,
+            zmax: 1,
+            colorbar: {title: "Correlation"},
+            hovertemplate: "%{y} vs %{x}: %{z:.3f}<extra></extra>"
+          }],
+          {
+            title: "Aitchison Correlation (Spearman on CLR)",
+            xaxis: {tickangle: -45},
+            yaxis: {autorange: "reversed"},
+            margin: {b: 140, l: 140}
+          },
+          { scrollZoom: true, displayModeBar: true, responsive: true, displaylogo: false, toImageButtonOptions: {format: "png", filename: "spearman_correlation", scale: 3} }
+        );
+      };
+      doc.head.appendChild(plotlyScript);
+    });
+
+    document.getElementById('btnCODAMorans').addEventListener('click', function() {
+      var morans = window.morans_i;
+
+      var entries = Object.entries(morans).sort(function(a, b) { return b[1] - a[1]; });
+      var labels = entries.map(function(e) { return e[0]; });
+      var values = entries.map(function(e) { return e[1]; });
+      var pvals = entries.map(function(e) { return e[1].p_value; });
+      var pvalText = pvals.map(function(p) { return p < 0.001 ? 'p=' + p.toExponential(2) : 'p=' + p.toFixed(3); });
+
+
+      var win = window.open("", "_blank", "width=800,height=600,scrollbars=yes,resizable=yes");
+      var doc = win.document;
+      doc.open();
+      var parts = [];
+      parts.push("<!DOCTYPE html><html><head><meta charset=\"UTF-8\"><title>Moran's I</" + "title></" + "head>");
+      parts.push("<body style=\"margin:0;font-family:sans-serif;\"><div id=\"plot\" style=\"width:100%;height:100vh;\"></" + "div></" + "body></" + "html>");
+      doc.write(parts.join(""));
+      doc.close();
+
+      var plotlyScript = doc.createElement("script");
+      plotlyScript.src = "https://cdn.plot.ly/plotly-2.27.0.min.js";
+      plotlyScript.onload = function() {
+        win.Plotly.newPlot("plot",
+          [{
+            x: labels,
+            y: values,
+            text: pvalText,
+            textposition: "outside",
+            textfont: {size: 9},
+            type: "bar",
+            marker: {
+              color: values,
+              colorscale: "RdBu",
+              cmid: 0,
+              cmin: -1,
+              cmax: 1,
+              colorbar: { title: "Moran's I" }
+            },
+            hovertemplate: "%{x}<br>Moran's I: %{y:.3f}<br>%{text}<extra></extra>"
+          }],
+          {
+            title: "Moran's I (Spatial Autocorrelation per Cell Type)",
+            xaxis: { title: "Cell Type", tickangle: -45, categoryorder: "array", categoryarray: labels },
+            yaxis: { title: "Moran's I", range: [-1, 1] },
+            margin: { b: 140 },
+            shapes: [{
+              type: "line", x0: -0.5, x1: labels.length - 0.5,
+              y0: 0, y1: 0,
+              line: { color: "#888", width: 1, dash: "dash" }
+            }]
+          },
+          { scrollZoom: true, displayModeBar: true, responsive: true, displaylogo: false, toImageButtonOptions: {format: "png", filename: "morans_i", scale: 3} }
+        );
+      };
+      doc.head.appendChild(plotlyScript);
+    });
+
+    // Compute Cell-Type Composition by Cluster
+    document.getElementById('btnComputeCellClusterComposition').addEventListener('click', async function() {
+      var clusters = window.deconvolutionClusterSpots;
+      var theta = window.deconvolutionProportions;
+      var cellTypes = window.deconvolutionTopicTypes;
+      if (!clusters || !clusters.barcode || !clusters.barcode.length) {
+        alert('Run deconvolution first.');
+        return;
+      }
+      if (!theta || !theta.length) {
+        alert('Run deconvolution first.');
+        return;
+      }
+      if (!cellTypes || !cellTypes.length) {
+        alert('Run deconvolution first.');
+        return;
+      }
+      const response = await fetch(PYTHON_API + '/compute_cell_cluster_composition', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({
+          barcodes: clusters.barcode,
+          theta: theta,
+          cell_types: cellTypes})
+      });
+      const data = await response.json();
+
+      const composition = data.composition;
+      const spot_dominant_type = data.spot_dominant_type;
+      const cell_types = data.cell_types;
+      const clusterIds = Object.keys(composition);
+
+      window.clusterCellTypeComposition = composition;
+      window.spotDominantType = spot_dominant_type;
+      window.clusterCellTypes = cell_types;
+
+
+      const clusterListDiv = document.getElementById('compositionClusterList');
+      const clusterDetails = document.getElementById('compositionDetails');
+      clusterListDiv.innerHTML = '';
+      clusterDetails.innerHTML = '';
+
+      // Header row
+      clusterListDiv.innerHTML = '<div style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 2px 0; margin-bottom: 2px; font-weight: 600; font-size: 11px; border-bottom: 2px solid #ddd;">' +
+        '<div>Cluster ID</div><div>Spot Number</div></div>';
+
+      clusterIds.forEach(function(clusterId) {
+        const row = composition[clusterId];
+        clusterListDiv.innerHTML += '<div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding: 6px 0; font-size: 11px; border-bottom: 1px solid #eee; cursor: pointer;" ' +
+          'data-cluster="' + clusterId + '">' +
+          '<div>Cluster ' + clusterId + '</div><div>' + row.num_spots + '</div></div>';
+      });
+      if (window.selectedClusterId !== null && window.selectedClusterId !== undefined && clusterIds.indexOf(String(window.selectedClusterId)) >= 0) {
+        setVizRowSelected('compositionClusterList', 'data-cluster', window.selectedClusterId);
+      }
+    });
+
+    // Event delegation: cluster row click in composition tab
+    document.getElementById('compositionClusterList').addEventListener('click', function(e) {
+      var row = e.target.closest('[data-cluster]');
+      if (!row) return;
+      var clusterId = row.getAttribute('data-cluster');
+      setVizRowSelected('compositionClusterList', 'data-cluster', clusterId);
+
+      window.selectedClusterId = clusterId;
+      window.selectedDominantCellType = null;
+      window.spotColorMode = "cluster_celltype";
+      refreshTissueSpotOverlay();
+      updateChatContextStatus();
+
+      var composition = window.clusterCellTypeComposition;
+      var cell_types = window.clusterCellTypes;
+      if (!composition || !composition[clusterId]) return;
+
+      var compRow = composition[clusterId];
+
+      var aggregated = {};
+      for (var i = 0; i < cell_types.length; i++) {
+        var ct = cell_types[i];
+        var val = Number(compRow.proportions[i] || 0);
+        if (aggregated[ct]) {
+          aggregated[ct] += val;
+        } else {
+          aggregated[ct] = val;
+        }
+      }
+      var rows = Object.keys(aggregated).map(function(ct) {
+        return { cellType: ct, value: aggregated[ct] };
+      }).sort(function(a, b) { return b.value - a.value; });
+
+      var detailsDiv = document.getElementById('compositionDetails');
+      var html = '<div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 4px 0; font-weight: 600; font-size: 11px; border-bottom: 2px solid #ddd;">';
+      html += '<div>Cell Type</div><div>Average Proportion</div></div>';
+
+      rows.forEach(function(r) {
+        html += '<div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 4px 0; font-size: 11px; border-bottom: 1px solid #eee; cursor: pointer;" ' +
+          'data-celltype="' + r.cellType + '">' +
+          '<div>' + r.cellType + '</div><div>' + formatMeanProportionPercent(r.value) + '</div></div>';
+      });
+
+      detailsDiv.innerHTML = html;
+    });
+
+    // Event delegation: cell-type row click in composition details
+    document.getElementById('compositionDetails').addEventListener('click', function(e) {
+      var row = e.target.closest('[data-celltype]');
+      if (!row) return;
+      var cellType = row.getAttribute('data-celltype');
+
+      if (window.selectedDominantCellType === cellType) {
+        window.selectedDominantCellType = null;
+      } else {
+        window.selectedDominantCellType = cellType;
+      }
+      setVizRowSelected('compositionDetails', 'data-celltype', window.selectedDominantCellType);
+      refreshTissueSpotOverlay();
+      updateChatContextStatus();
+    });
+
+    // Floating ROI
+    window.addEventListener("load", function () {
+        var floatingBox = document.querySelector(".floatingROI"); 
+        var floatingHeader = floatingBox.querySelector(".floating-roi-header")
+        makeDraggable(floatingBox, floatingHeader);
+    });
+
+    document.getElementById("floatingROIList").addEventListener("change", function (e) {
+        if (!e.target.classList.contains("floating-roi-cb")) return;
+        var ClusterID = parseInt(e.target.getAttribute("data-roi-id"), 10);
+        var isChecked = e.target.checked;
+
+        var cluserROIContainerList = document.querySelector(
+            "#roiListContainer input.roi-show-cb[data-roi-id='" + ClusterID + "']"
+        );
+
+        if (cluserROIContainerList) {
+            cluserROIContainerList.checked = isChecked;
+            var event = new Event("change", {bubbles: true});
+            cluserROIContainerList.dispatchEvent(event);
+        }
+    });
+
+    // Toggle ROI List
+    function toggleROIList() {
+      var box = document.querySelector(".floatingROI");
+      box.classList.toggle("collapsed");
+      var btn = box.querySelector(".roi-toggle");
+      if (btn) btn.innerHTML = box.classList.contains("collapsed") ? "\u002B" : "\u2212";
+    }
+
+
+    // Export ROI Table
+    document.getElementById("btnExportROI").addEventListener("click", function() {
+      var rows = ["barcode,x,y,roi"];
+      window.roiList.filter(function(r) { return r.show; }).forEach(function(roi) {
+        roi.spots.forEach(function(s) {
+          rows.push(s.barcode + "," + s.x + "," + s.y + "," + roi.label);
+        });
+      });
+      var blob = new Blob([rows.join("\n")], {type: "text/csv"});
+      var a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "roi_expression.csv";
+      a.click();
+    });
+
+    // Export Gene Lookup Table
+    document.getElementById("btnExportGeneLookupTable").addEventListener("click", async function() {
+      var visible = window.roiList.filter(function(r) { return r.show; });
+      if (!visible.length) { alert("No visible ROIs to export."); return; }
+
+      var barcodes = [];
+      var barcodeToROI = {};
+      visible.forEach(function(roi) {
+        roi.spots.forEach(function(s) {
+          barcodes.push(s.barcode);
+          barcodeToROI[s.barcode] = roi.label;
+        });
+      });
+
+      var response = await fetch(PYTHON_API + "/export_roi_expression", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({barcodes: barcodes})
+      });
+      var data = await response.json();
+      if (data.error) { alert(data.error); return; }
+
+      // Insert roi column after cluster
+      var lines = data.csv.split("\n");
+      var header = lines[0] + ",roi";
+      var rows = [header];
+      for (var i = 1; i < lines.length; i++) {
+        var bc = lines[i].split(",")[0];
+        rows.push(lines[i] + "," + (barcodeToROI[bc] || ""));
+      }
+
+      var blob = new Blob([rows.join("\n")], {type: "text/csv"});
+      var a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "roi_expression.csv";
+      a.click();
+    });
+
+    // Export Proteinarium Input
+    document.getElementById("btnExportProteinarium").addEventListener("click", function() {
+      var a = document.createElement("a");
+      a.href = PYTHON_API + "/export_proteinarium_input";
+      a.download = "proteinarium_input.txt";
+      a.click();
+    });
+
+    // Export Dendrogram Image
+    document.getElementById("btnExportDendrogram").addEventListener("click", async function() {
+      if (!window.dendrogramUrl) { alert("Please run Proteinarium first"); return; }
+      var res = await fetch(window.dendrogramUrl);
+      var blob = await res.blob();
+      var a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "dendrogram.png";
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+    });
+
+    // Export ROI Tissue Images
+    document.getElementById("btnExportTissueImages").addEventListener("click", async function () {
+      var visible = window.roiList.filter(function (r) { return r.show; });
+      if (!visible.length) { alert("No selected ROIs to export."); return; }
+
+      for (var i = 0; i < visible.length; i++) {
+        var roi = visible[i];
+        var res = await fetch(PYTHON_API + "/upload_roi", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ polygon: roi.polygon })
+        });
+        var blob = await res.blob();
+        var a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = roi.label + "_tissue.png";
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+      }
+    });
+
+    // Export PPI Network Graph (2D)
+    document.getElementById("btnExportPPINetwork2D").addEventListener("click", function () {
+      if (!window.clusterGraphData || !window.clusterGraphData.length) {
+        alert("No graph to export.");
+        return;
+      }
+
+      window.clusterGraphData.forEach(function (item) {
+        if (!item.instance) return;
+        item.instance.zoomToFit(0, 20);
+      });
+
+      setTimeout(function () {
+        window.clusterGraphData.forEach(function (item) {
+          var canvas = item.container.querySelector("canvas");
+          if (!canvas) return;
+          var a = document.createElement("a");
+          a.href = canvas.toDataURL("image/png");
+          a.download = "ppi_network_2d_" + item.clusterId + ".png";
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+        });
+      }, 300);
+    });
+
+    // Export PPI Network Graph (3D)
+    document.getElementById("btnExportPPINetwork3D").addEventListener("click", function () {
+      if (!window.clusterGraphData || !window.clusterGraphData.length) {
+        alert("No graph to export.");
+        return;
+      }
+
+      window.clusterGraphData.forEach(function (item) {
+        if (!item.instance || !item.instance.renderer) return;
+        var renderer = item.instance.renderer();
+        var scene = item.instance.scene();
+        var camera = item.instance.camera();
+        renderer.render(scene, camera);
+
+        var a = document.createElement("a");
+        a.href = renderer.domElement.toDataURL("image/png");
+        a.download = "ppi_network_3d_" + item.clusterId + ".png";
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+      });
+    });
+
+    // Export Drug Repurposing Table
+    document.getElementById("btnExportDrugRepurposingTable").addEventListener("click", async function () {
+      var genes = document.querySelectorAll("#hubGenesList .hub-gene-item");
+      if (!genes.length) { alert("Generate hub genes first."); return; }
+
+      var rows = ["Gene,Drug Name,Phase,Mechanism of Action,Disease Area,Indication"];
+
+      for (var i = 0; i < genes.length; i++) {
+        var gene = genes[i].getAttribute("data-gene");
+        var res = await fetch(PYTHON_API + "/drug_lookup?gene=" + encodeURIComponent(gene));
+        var data = await res.json();
+        data.drugs.forEach(function (d) {
+          rows.push([gene, d.drug_name, d.clinical_phase, d.moa, d.disease_area, d.indication].join(","));
+        });
+      }
+
+      var a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([rows.join("\n")], { type: "text/csv" }));
+      a.download = "drug_repurposing.csv";
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+    });
+
+    // Export Deconvolution Results
+    document.getElementById('btnExportDeconvolution').addEventListener('click', function() {
+      var spots = window.clusterSpots;
+      var proportions = window.deconvolutionProportions;
+      var topicTypes = window.topicTypes;
+      if (!spots || !proportions || !topicTypes) { alert("No deconvolution results to export."); return; }
+
+      // Aggregate duplicate cell type columns
+      var uniqueTypes = [];
+      var typeIndexMap = {};
+      for (var t = 0; t < topicTypes.length; t++) {
+          var name = topicTypes[t];
+          if (typeIndexMap[name] === undefined) {
+              typeIndexMap[name] = uniqueTypes.length;
+              uniqueTypes.push(name);
+          }
+      }
+
+      var header = ["barcode", "x", "y"].concat(uniqueTypes);
+      var rows = [header.join(",")];
+
+      for (var i = 0; i < spots.barcode.length; i++) {
+          var aggregated = new Array(uniqueTypes.length).fill(0);
+          for (var t = 0; t < topicTypes.length; t++) {
+              aggregated[typeIndexMap[topicTypes[t]]] += proportions[i][t];
+          }
+          var row = [spots.barcode[i], spots.x[i], spots.y[i]].concat(aggregated);
+          rows.push(row.join(","));
+      }
+
+      var blob = new Blob([rows.join("\n")], {type: "text/csv"});
+      var a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "deconvolution_results.csv";
+      a.click();
+    });
+
+    // Export Moran's I
+    document.getElementById('btnExportMorans').addEventListener('click', function() {
+      var morans = window.morans_i;
+      if (!morans) { alert("No Moran's I data to export."); return; }
+
+      var rows = ["cell_type,morans_i,p_value"];
+      var entries = Object.entries(morans).sort(function(a, b) { return b[1].I - a[1].I; });
+      entries.forEach(function(e) {
+          rows.push(e[0] + "," + e[1].I + "," + e[1].p_value);
+      });
+
+      var blob = new Blob([rows.join("\n")], {type: "text/csv"});
+      var a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "morans_i.csv";
+      a.click();
+    });
+
+    // Export Spearman Correlation
+    document.getElementById('btnExportSpearman').addEventListener('click', function() {
+      var matrix = window.spearman_corr_matrix;
+      var labels = window.corr_cell_types;
+      if (!matrix || !labels) { alert("No Spearman correlation data to export."); return; }
+
+      var rows = ["," + labels.join(",")];
+      for (var i = 0; i < matrix.length; i++) {
+          rows.push(labels[i] + "," + matrix[i].join(","));
+      }
+
+      var blob = new Blob([rows.join("\n")], {type: "text/csv"});
+      var a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "spearman_correlation.csv";
+      a.click();
+    });
+
+
+    // Export Tissue + Spots Image
+    document.getElementById("btnExportTissuePlot").addEventListener("click", function() {
+      var plotDiv = document.getElementById("spatialPlot");
+      if (!plotDiv || !plotDiv.data || !plotDiv.data.length) { alert("No tissue image or spots to export."); return; }
+
+      var data = JSON.parse(JSON.stringify(plotDiv.data));
+      var layout = JSON.parse(JSON.stringify(plotDiv.layout));
+      var plotWidth = plotDiv.offsetWidth || 1200;
+      var plotHeight = plotDiv.offsetHeight || 800;
+      var legendExtra = 260;
+      var exportWidth = plotWidth + legendExtra;
+
+      for (var i = 0; i < data.length; i++) { data[i].showlegend = !!data[i].name; }
+      layout.showlegend = true;
+      layout.margin = Object.assign({}, layout.margin, {r: 100});
+      layout.legend = {x: 1, xanchor: "left", y: 0.5, yanchor: "middle", font: {size: 11}, itemsizing: "constant", tracegroupgap: 2};
+      layout.width = exportWidth;
+      layout.height = plotHeight;
+      layout.autosize = false;
+
+      var offscreen = document.createElement("div");
+      offscreen.style.cssText = "position:fixed;left:-9999px;top:0;width:" + exportWidth + "px;height:" + plotHeight + "px;visibility:hidden;";
+      document.body.appendChild(offscreen);
+
+      Plotly.newPlot(offscreen, data, layout, {staticPlot: true}).then(function() {
+          return Plotly.toImage(offscreen, {format: "png", width: exportWidth, height: plotHeight, scale: 2});
+      }).then(function(url) {
+          var a = document.createElement("a");
+          a.href = url;
+          a.download = "tissue_spots_export.png";
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+      }).catch(function(err) {
+          console.error("Export failed:", err);
+          alert("Export failed: " + (err.message || err));
+      }).then(function() {
+          try { Plotly.purge(offscreen); } catch (e) {}
+          if (offscreen.parentNode) offscreen.parentNode.removeChild(offscreen);
+      });
+    });
+
+    document.getElementById("btnExportDeconvTissuePlot").addEventListener("click", function() {
+      document.getElementById("btnExportTissuePlot").click();
+    });
+
+    document.getElementById("btnExportClusterAnalysisTissuePlot").addEventListener("click", function() {
+      document.getElementById("btnExportTissuePlot").click();
+    });
+
+    // AI Chat Service
+    var chatHistory = [
+      {
+        role: 'assistant',
+        content: 'Please select a cluster or ROI(s) to analyze.'
+      }
+    ];
+    var chatLoading = false;
+    var chatModel = 'gpt-4o';
+    var chatHideLabels = false;
+    var chatInputValue = '';
+
+    // Update the context status bar above the chat
+    function updateChatContextStatus() {
+      var parts = [];
+
+      if (window.selectedClusterId !== null && window.selectedClusterId !== undefined) {
+        parts.push('Cluster ' + window.selectedClusterId);
+        if (window.selectedDominantCellType) {
+          parts.push('Cell type: ' + window.selectedDominantCellType);
+        }
+      }
+
+      var visibleROIs = (window.roiList || []).filter(function(r) { return r && r.show; });
+      if (visibleROIs.length > 0) {
+        var roiLabels = visibleROIs.map(function(r) { return r.label; });
+        parts.push('ROI: ' + roiLabels.join(', '));
+      }
+
+      var cellIds = getChatCellIds();
+      var label = document.getElementById('chatContextLabel');
+      if (parts.length === 0) {
+        label.textContent = 'No cluster or ROI selected — using all ' + (window.clusterSpots ? window.clusterSpots.barcode.length : 0) + ' spots';
+      } else {
+        label.textContent = parts.join(' · ') + ' (' + cellIds.length + ' spots)';
+      }
+    }
+
+    function renderChatMessages() {
+      updateChatContextStatus();
+      var container = document.getElementById('chatMessages');
+      var html = '';
+      for (var i = 0; i < chatHistory.length; i++) {
+        var msg = chatHistory[i];
+        var isUser = msg.role === 'user';
+        var align = isUser ? 'flex-end' : 'flex-start';
+        var bg    = isUser ? '#d3e8ff' : '#e8e8e8';
+        var label = isUser ? 'You' : 'AI';
+        html += '<div style="display:flex; justify-content:' + align + '; margin-bottom:8px;">' +
+                  '<div style="max-width:80%; background:' + bg + '; padding:8px 12px; border-radius:8px;">' +
+                    '<div style="font-size:0.7rem; font-weight:600; margin-bottom:2px;">' + label + '</div>' +
+                    '<div style="white-space:pre-wrap;">' + msg.content + '</div>' +
+                  '</div>' +
+                '</div>';
+      }
+      container.innerHTML = html;
+      container.scrollTop = container.scrollHeight;
+    }
+
+    // Returns the barcodes relevant to the current context.
+    function getChatCellIds() {
+      if (window.selectedClusterId !== null && window.selectedClusterId !== undefined) {
+
+        var useSeurat = window.spotColorMode === 'cluster_celltype'
+          && window.seuratClusterSpots && window.seuratClusterSpots.barcode.length > 0;
+        var spots = useSeurat ? window.seuratClusterSpots : window.clusterSpots;
+        var clusterBarcodes = [];
+        if (spots && spots.barcode && spots.cluster) {
+          for (var i = 0; i < spots.barcode.length; i++) {
+            if (String(spots.cluster[i]) === String(window.selectedClusterId)) {
+              clusterBarcodes.push(String(spots.barcode[i]));
+            }
+          }
+        }
+        return clusterBarcodes;
+      }
+      var rois = (window.roiList || []).filter(function(r) { return r && r.show; });
+      var cell_ids = [];
+      rois.forEach(function(r) {
+        (r.spots || []).forEach(function(s) {
+          if (s && s.barcode) {
+            cell_ids.push(String(s.barcode));
+          }
+        });
+      });
+      return Array.from(new Set(cell_ids));
+    }
+
+    // Send chat message to AI service
+    async function handleChatSend() {
+      var userMessage = (chatInputValue || '').trim();
+      if (!userMessage || chatLoading) {
+          return;
+      }
+      chatLoading = true;
+      document.getElementById('chatError').textContent = '';
+      chatHistory = chatHistory.concat([{role: 'user', content: userMessage}]);
+      chatInputValue = '';
+      document.getElementById('chatInput').value = '';
+      renderChatMessages();
+
+      var payload = {
+          message: userMessage,
+          cell_ids: getChatCellIds(),
+          history: chatHistory.slice(-10),
+          model: chatModel,
+          hide_labels: chatHideLabels
+      };
+      try {
+          var resp = await fetch(PYTHON_API + '/chat', {
+              method: 'POST',
+              headers: {'Content-Type': 'application/json'},
+              body: JSON.stringify(payload)
+          });
+          var data = await resp.json();
+          var assistantText = data.response || data.error || 'No response';
+          chatHistory = chatHistory.concat([{role: 'assistant', content: assistantText}]);
+      } catch (err) {
+          chatHistory = chatHistory.concat([{
+              role: 'assistant',
+              content: 'I encountered an error communicating with the AI service.'
+          }]);
+          document.getElementById('chatError').textContent = err.message || 'Network error';
+      } finally {
+          chatLoading = false;
+          renderChatMessages();
+      }
+    }
+
+    function attachChatEnterToTextarea(textareaEl) {
+      textareaEl.addEventListener('keydown', function(e) {
+        if (e.key === 'Enter' && !e.shiftKey) {
+          e.preventDefault();
+          chatInputValue = textareaEl.value;
+          handleChatSend();
+        }
+      });
+    }
+
+    // Update chat model selection
+    document.getElementById('chatModelSelect').addEventListener('change', function() {
+    chatModel = this.value;
+    });
+
+    // Update chat hide labels
+    document.getElementById('chatHideLabels').addEventListener('change', function() {
+        chatHideLabels = this.checked;
+    });
+
+    // Attach chat enter to textarea
+    var chatInputEl = document.getElementById('chatInput');
+    attachChatEnterToTextarea(chatInputEl);
+
+    // Attach chat send button to textarea
+    document.getElementById('chatSendBtn').addEventListener('click', function() {
+        chatInputValue = chatInputEl.value;
+        handleChatSend();
+    });
+
+    // Initialize on page load
+    document.addEventListener('DOMContentLoaded', function() {
+      setupTissueDisplayControls();
+      setupFreeHandDrawingSelection();
+      renderChatMessages();
+      makeDraggable(document.getElementById("floatingLegend"));
+    });
+
+  </script>
+</body>
+</html>

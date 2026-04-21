@@ -1,0 +1,245 @@
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import time
+from collections import Counter, defaultdict
+from typing import Dict
+
+import numpy as np
+from flask import jsonify, request, send_file
+
+from app_ctx import app
+from config import PROTEINARIUM_BASH, PROTEINARIUM_COMMANDLINE_DIR, WEBTOOL_JOB_DIR
+from state import norm_barcode, state
+
+
+Proteinarium_commandline_dir = PROTEINARIUM_COMMANDLINE_DIR
+Proteinarium_bash = PROTEINARIUM_BASH
+proteinarium_jobs: Dict[str, dict] = {}
+
+xvfb_proc = None
+
+def ensure_xvfb():
+    global xvfb_proc
+    if xvfb_proc is not None and xvfb_proc.poll() is None:
+        return
+    xvfb_proc = subprocess.Popen(
+        ["Xvfb", ":99", "-screen", "0", "1280x720x24", "-nolisten", "tcp"],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    time.sleep(0.5)
+
+
+def extract_top_genes(barcodes, top_n, output_file, filteredGenes):
+    clusters_to_idxs = defaultdict(list)
+    for bc in barcodes:
+        key = norm_barcode(bc)
+        if key not in state.barcode_to_cluster:
+            continue
+        if key in state.barcode_to_idx:
+            cluster = state.barcode_to_cluster[key]
+            clusters_to_idxs[cluster].append(state.barcode_to_idx[key])
+
+    with open(output_file, "w") as out:
+        for cluster, idxs in clusters_to_idxs.items():
+            out.write(f"Cluster{cluster}=")
+            selected_gene_matrix = state.gene_matrix[:, idxs]
+            mean_expression = selected_gene_matrix.mean(axis=1)
+            sorted_genes = np.argsort(mean_expression)[::-1]
+            sorted_genes_filtered = np.array([i for i in sorted_genes if not any(state.gene_names[i].startswith(prefix) for prefix in filteredGenes)])
+            top_genes = sorted_genes_filtered[:top_n]
+
+            for gene_idx in top_genes:
+                gene = state.gene_names[gene_idx]
+                out.write(f"{gene},")
+            out.write("\n")
+
+
+def write_proteinarium_config(proteinarium_jobs: dict, **overrides) -> str:
+    cfg = {
+        "group1GeneSetFile": os.path.abspath(proteinarium_jobs["proteinarium_input"]),
+        "projectName": "project",
+        "outputDirectory": os.path.abspath(proteinarium_jobs["output_dir"]),
+        "maxVerticesToRender": "50",
+        "metaClusterThreshold": "0.8",
+        "bootstrappingRounds": "0",
+        "maxPathLength": "3",
+        "repulsionConstant": "1.2",
+    }
+    cfg.update(overrides)
+    path = os.path.join(proteinarium_jobs["intermediate_dir"], "config.txt")
+    with open(path, "w") as f:
+        for k, v in cfg.items():
+            f.write(f"{k}={v}\n")
+    return path
+
+
+def wait_for_dendrogram_png(output_dir, timeout_sec=900):
+    path = None
+    for x in range(timeout_sec * 2):
+        for filename in os.listdir(output_dir):
+            if "Dendrogram" in filename and filename.endswith(".png"):
+                path = os.path.join(output_dir, filename)
+                size = os.path.getsize(path)
+                time.sleep(2)
+                if os.path.getsize(path) == size:
+                    return path
+        time.sleep(2)
+    return None
+
+
+@app.route("/run_proteinarium", methods=["POST"])
+def run_proteinarium():
+    data = request.get_json(silent=True)
+    barcodes = data.get("barcodes")
+    top_n = int(data.get("top_n", 100))
+    filteredGenesProteinarium = data.get("filteredGenesProteinarium", [])
+    max_vertices = data.get("maxVerticesToRender", 50)
+    meta_cluster_threshold = data.get("metaClusterThreshold", 0.8)
+    bootstrapping_rounds = data.get("bootstrappingRounds", 0)
+    max_path_length = data.get("maxPathLength", 3)
+    repulsion_constant = data.get("repulsionConstant", 1.2)
+    project_name = data.get("projectName", "project")
+
+    job_dir = os.path.join(WEBTOOL_JOB_DIR, state.job_id)
+    proteinarium_dir = os.path.join(job_dir, f"proteinarium_run_{int(time.time())}")
+    intermediate_dir = os.path.join(proteinarium_dir, "intermediate")
+    output_dir = os.path.join(proteinarium_dir, "output")
+
+    os.makedirs(intermediate_dir, exist_ok=True)
+    os.makedirs(output_dir, exist_ok=True)
+
+    group1_path = os.path.join(intermediate_dir, "group1_genes.txt")
+    extract_top_genes(barcodes, top_n, group1_path, filteredGenesProteinarium)
+
+    proteinarium_jobs[state.job_id] = {
+        "output_dir": output_dir,
+        "intermediate_dir": intermediate_dir,
+        "proteinarium_input": group1_path,
+        "project_name": project_name,
+        "max_vertices": max_vertices,
+        "meta_cluster_threshold": meta_cluster_threshold,
+        "bootstrapping_rounds": bootstrapping_rounds,
+        "max_path_length": max_path_length,
+        "repulsion_constant": repulsion_constant,
+    }
+
+    config_path = write_proteinarium_config(proteinarium_jobs[state.job_id])
+    log_path = os.path.join(intermediate_dir, "proteinarium.log")
+    logs = open(log_path, "w")
+    jar_path = os.path.join(Proteinarium_commandline_dir, "Proteinarium.jar")
+
+    ensure_xvfb()
+    env = os.environ.copy()
+    env["DISPLAY"] = ":99"
+
+    p = subprocess.Popen(
+        ["java", "-jar", jar_path, f"config={config_path}"],
+        cwd=intermediate_dir,
+        stdin=subprocess.PIPE,
+        stdout=logs,
+        stderr=subprocess.STDOUT,
+        env=env,
+    )
+
+    time.sleep(2)
+
+    proteinarium_jobs[state.job_id]["process"] = p
+    dendro_png_path = wait_for_dendrogram_png(output_dir)
+    proteinarium_jobs[state.job_id]["dendrogram_png_path"] = dendro_png_path
+
+    return jsonify({"status": "success", "job_id": state.job_id, "dendrogram_image_url": f"/dendrogram_image?job_id={state.job_id}"})
+
+
+@app.route("/dendrogram_image", methods=["GET"])
+def dendrogram_image():
+    job_id = request.args.get("job_id")
+    png_path = proteinarium_jobs[job_id].get("dendrogram_png_path")
+    return send_file(png_path, mimetype="image/png")
+
+
+def parse_graph_data(output_dir, cluster_id, project_name):
+    cluster_dir = os.path.join(output_dir, cluster_id)
+    nodes = []
+    edges = []
+
+    geneset_file = os.path.join(cluster_dir, f"{project_name}{cluster_id}_Group1_GeneSet.txt")
+    interactions_file = os.path.join(cluster_dir, f"{project_name}{cluster_id}_Group1_Interactions.txt")
+
+    with open(geneset_file, "r") as f:
+        for line in f:
+            line = line.strip()
+            if not line or line.startswith("#"):
+                continue
+            parts = line.split("\t")
+            node_id = parts[0]
+            origin = parts[1]
+            count = float(parts[2])
+            nodes.append({"id": node_id, "label": node_id, "origin": origin, "count": count})
+
+    with open(interactions_file, "r") as f:
+        for line in f:
+            line = line.strip()
+            if not line or line.startswith("#"):
+                continue
+            parts = line.split("\t")
+            source = parts[0]
+            target = parts[1]
+            weight = float(parts[2])
+            edges.append({"source": source, "target": target, "weight": weight})
+
+    return {"nodes": nodes, "edges": edges}
+
+
+@app.route("/proteinarium/command", methods=["POST"])
+def proteinarium_command():
+    data = request.get_json(silent=True)
+    job_id = data.get("job_id")
+    graph_cluster_id = data.get("cluster_id")
+
+    graph_cluster_id = str(graph_cluster_id).strip()
+    running_process = proteinarium_jobs[job_id].get("process")
+
+    if running_process is None or running_process.poll() is not None:
+        return jsonify({"error": "Proteinarium process is no longer running. Re-run Proteinarium first."}), 500
+
+    try:
+        running_process.stdin.write((graph_cluster_id + "\n").encode())
+        running_process.stdin.flush()
+    except BrokenPipeError:
+        return jsonify({"error": "Proteinarium process exited unexpectedly. Re-run Proteinarium."}), 500
+
+    output_dir = proteinarium_jobs[job_id]["output_dir"]
+    project_name = proteinarium_jobs[job_id]["project_name"]
+    cluster_dir = os.path.join(output_dir, graph_cluster_id)
+    geneset_file = os.path.join(cluster_dir, f"{project_name}{graph_cluster_id}_Group1_GeneSet.txt")
+    interactions_file = os.path.join(cluster_dir, f"{project_name}{graph_cluster_id}_Group1_Interactions.txt")
+
+    for _ in range(120):
+        if os.path.exists(geneset_file) and os.path.exists(interactions_file):
+            time.sleep(0.5)
+            break
+        time.sleep(1)
+    return jsonify({"status": "ok", "cluster_id": graph_cluster_id})
+
+
+@app.route("/proteinarium/graph_data", methods=["GET"])
+def proteinarium_graph_data():
+    job_id = request.args.get("job_id")
+    cluster_id = request.args.get("cluster_id")
+    project_name = proteinarium_jobs[job_id]["project_name"]
+    output_dir = proteinarium_jobs[job_id]["output_dir"]
+    graph = parse_graph_data(output_dir, cluster_id, project_name)
+    return jsonify(graph)
+
+
+@app.route("/export_proteinarium_input", methods=["GET"])
+def export_proteinarium_input():
+    job = proteinarium_jobs.get(state.job_id)
+    if not job or not os.path.exists(job["proteinarium_input"]):
+        return jsonify({"error": "Run Proteinarium first"}), 404
+    return send_file(job["proteinarium_input"], as_attachment=True, download_name="proteinarium_input.txt")
+

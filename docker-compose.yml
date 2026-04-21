@@ -1,0 +1,61 @@
+version: "3.9"
+
+services:
+  r-api:
+    build:
+      context: .
+      dockerfile: Dockerfile.R
+    volumes:
+      - ./data:/data
+      - ./GeneMarkerData:/opt/markers:ro
+    ports:
+      - "8000:8000"
+    restart: unless-stopped
+
+  python-api:
+    build:
+      context: .
+      dockerfile: Dockerfile.python
+    environment:
+      - R_URL=http://r-api:8000
+      - OPENAI_API_KEY=${OPENAI_API_KEY}
+      - WEBTOOL_JOB_DIR=/data/jobs
+      - PROTEINARIUM_COMMANDLINE_DIR=/opt/proteinarium
+      - PROTEINARIUM_BASH=/opt/proteinarium/proteinarium.sh
+      - DRUG_DATABASE_PATH=/opt/drugs/drug_database.json
+      - MARKER_LIST_PATH_CELLMARKER2=/opt/markers/CellMarker2.0/Cell_MarkerDB_markerList.RData
+      - MARKER_LIST_PATH_CELLMARKER2_LUNG=/opt/markers/CellMarker2.0/Cell_MarkerDB_markerList_lung.RData
+      - MARKER_LIST_PATH_CELLMARKER2_LIVER=/opt/markers/CellMarker2.0/Cell_MarkerDB_markerList_liver.RData
+      - MARKER_LIST_PATH_CELLMARKER2_BREAST=/opt/markers/CellMarker2.0/Cell_MarkerDB_markerList_breast.RData
+      - MARKER_LIST_PATH_CELLMARKER2_PROSTATE=/opt/markers/CellMarker2.0/Cell_MarkerDB_markerList_prostate.RData
+      - MARKER_LIST_PATH_CELLMARKER2_BLADDER=/opt/markers/CellMarker2.0/Cell_MarkerDB_markerList_bladder.RData
+      - MARKER_LIST_PATH_CELLTAXONOMY=/opt/markers/CellTaxonomy/CellTaxonomy_markerList.RData
+      - MARKER_LIST_PATH_CELLTAXONOMY_LUNG=/opt/markers/CellTaxonomy/CellTaxonomy_markerList_lung.RData
+      - MARKER_LIST_PATH_CELLTAXONOMY_LIVER=/opt/markers/CellTaxonomy/CellTaxonomy_markerList_liver.RData
+      - MARKER_LIST_PATH_CELLTAXONOMY_BREAST=/opt/markers/CellTaxonomy/CellTaxonomy_markerList_breast.RData
+      - MARKER_LIST_PATH_CELLTAXONOMY_PROSTATE=/opt/markers/CellTaxonomy/CellTaxonomy_markerList_prostate.RData
+      - MARKER_LIST_PATH_CELLTAXONOMY_BLADDER=/opt/markers/CellTaxonomy/CellTaxonomy_markerList_bladder.RData
+      - MARKER_LIST_PATH_GSEA_C8=/opt/markers/GSEAc8/GSEA_c8_markerList.RData
+      - MARKER_LIST_PATH_GSEA_C8_LUNG=/opt/markers/GSEAc8/GSEA_c8_tissue_markerList_lung.RData
+      - MARKER_LIST_PATH_GSEA_C8_LIVER=/opt/markers/GSEAc8/GSEA_c8_tissue_markerList_liver.RData
+    volumes:
+      - ./data:/data
+      - ./Proteinarium_commandline:/opt/proteinarium:ro
+      - ./bioPortal_drugDatabase:/opt/drugs:ro
+      - ./GeneMarkerData:/opt/markers:ro
+    depends_on:
+      - r-api
+    ports:
+      - "5050:5050"
+    restart: unless-stopped
+
+  frontend:
+    image: nginx:alpine
+    ports:
+      - "8080:80"
+    volumes:
+      - ./Webtool:/usr/share/nginx/html:ro
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - python-api
+    restart: unless-stopped

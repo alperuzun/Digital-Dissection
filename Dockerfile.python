@@ -1,0 +1,52 @@
+# Dockerfile.python: Flask API for Digital Dissection Tool
+
+# Build stage 
+FROM python:3.12-slim AS builder
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libhdf5-dev libgl1 libglib2.0-0 gcc g++ binutils default-jre \
+    libharfbuzz0b libfontconfig1 libfreetype6 \
+    xvfb xauth shared-mime-info \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN python -m venv /opt/venv
+ENV PATH="/opt/venv/bin:$PATH"
+
+COPY requirements.txt /app/requirements.txt
+WORKDIR /app
+RUN pip install --no-cache-dir --upgrade pip \
+    && pip install --no-cache-dir -r requirements.txt \
+    && pip uninstall -y pip setuptools wheel
+
+# Slim down the venv before copying to runtime stage
+RUN find /opt/venv -name "*.so*" -exec strip --strip-unneeded {} + 2>/dev/null || true \
+    && find /opt/venv -type d -name "__pycache__" -prune -exec rm -rf {} + \
+    && find /opt/venv -type d \( -name "tests" -o -name "test" \) -prune -exec rm -rf {} + \
+    && find /opt/venv -name "*.pyc" -delete
+
+# Runtime stage
+FROM python:3.12-slim
+
+# Runtime libraries only
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libhdf5-310 libhdf5-hl-310 libgl1 libglib2.0-0 libgomp1 default-jre \
+    libharfbuzz0b libfontconfig1 libfreetype6 \
+    xvfb xauth shared-mime-info \
+    && rm -rf /var/lib/apt/lists/* \
+    && mkdir -p /usr/share/applications /root/.local/share/applications \
+    && printf '[Desktop Entry]\nType=Application\nName=NoOp\nExec=/bin/true %%f\nMimeType=image/png;\nNoDisplay=true\n' \
+       > /usr/share/applications/noop.desktop \
+    && printf '[Default Applications]\nimage/png=noop.desktop\n' \
+       > /root/.local/share/applications/mimeapps.list
+
+COPY --from=builder /opt/venv /opt/venv
+ENV PATH="/opt/venv/bin:$PATH"
+ENV PYTHONDONTWRITEBYTECODE=1
+ENV PYTHONUNBUFFERED=1
+
+WORKDIR /app
+COPY Python/ /app/
+
+EXPOSE 5050
+
+CMD ["python", "main.py"]
