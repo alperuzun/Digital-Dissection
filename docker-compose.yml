@@ -52,7 +52,7 @@ services:
     restart: unless-stopped
 
   frontend:
-    image: nginx:0.1.0-alpine
+    image: nginx:alpine
     ports:
       - "8080:80"
     volumes:
