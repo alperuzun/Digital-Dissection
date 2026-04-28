@@ -90,7 +90,7 @@ From this tab you can generate bar charts, heatmaps, and violin plots, or use **
 
 The **PPI Analysis** tab runs Proteinarium on your ROIs to build protein–protein interaction networks. Networks can be generated for up to 2 groups at once, viewed in 2D or 3D, and compared side by side. The gene filters option in ROI Analysis is also available here.
 
-Below the PPI panel, **Drug Repurposing** identifies hub genes from each Proteinarium group and queries a predownloaded drug database (bioPortal) for candidate compounds. Results are exportable as a CSV file.
+Below the PPI panel, **Drug Repurposing** identifies hub genes from each Proteinarium group and queries a predownloaded drug database (Drug Repurposing Hub Broad Institute) for candidate compounds. Results are exportable as a CSV file.
 
 ## Deconvolution
 
