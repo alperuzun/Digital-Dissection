@@ -3397,6 +3397,10 @@
 
     // Run cluster button
     document.getElementById('btnRunCluster').addEventListener('click', function() {
+      var btn = this;
+      btn.textContent = "Running Clustering";
+      btn.disabled = true;
+      
       fetch(PYTHON_API + "/run_cluster", {
         headers: {"Content-Type": "application/json"},
         method: "POST",
@@ -3427,6 +3431,10 @@
         console.error("Clustering error:", err);
         alert("Clustering error: " + (err.message || err));
       })
+      .finally(function() {
+        btn.textContent = "Run Clustering";
+        btn.disabled = false;
+      });
     });
 
     document.getElementById('btnDisplayClusters').addEventListener('click', function() {
@@ -3459,78 +3467,87 @@
     
     // Run Proteinarium
     document.getElementById('btnRunProteinarium').addEventListener('click', async function() {
-        var barcodes = window.roiList.flatMap(function(roi) {
-            return roi.spots.map(function(s) {return s.barcode;});
+      var btn = this;
+      
+      var barcodes = window.roiList.flatMap(function(roi) {
+          return roi.spots.map(function(s) {return s.barcode;});
+      })
+      var top_n = parseInt(document.getElementById("topGenesProteinarium").value, 10);
+
+      if (!barcodes.length) {
+          barcodes = window.clusterSpots.barcode;
+      }
+
+      var filteredGenesProteinarium = [];
+      if (document.getElementById('filterMT').checked) filteredGenesProteinarium.push('MT-');
+      if (document.getElementById('filterRibosomal').checked) filteredGenesProteinarium.push('RPS');
+      if (document.getElementById('filterRibosomal').checked) filteredGenesProteinarium.push('RPL');
+      if (document.getElementById('filterLINC').checked) filteredGenesProteinarium.push('LINC');
+      if (document.getElementById('filterLOC').checked) filteredGenesProteinarium.push('LOC');
+      if (document.getElementById('filterORF').checked) filteredGenesProteinarium.push('ORF');
+      if (document.getElementById('filtermiRNA').checked) filteredGenesProteinarium.push('MIR');
+
+      var popupWin;
+      // Open popup on click so the browser does not block it
+      if (window.popUpWindow && !window.popUpWindow.closed) {
+          popupWin = window.popUpWindow;
+      } else {
+          popupWin = window.open("", "_blank", "width=880,height=620,left=100,top=80,scrollbars=yes,resizable=yes");
+          window.popUpWindow = popupWin
+      }
+
+      if (popupWin) {
+          var popupDoc = popupWin.document;
+          popupDoc.open();
+          var popupParts = [];
+          popupParts.push("<!DOCTYPE html><html><head><meta charset=\"UTF-8\"><title>Dendrogram</title></" + "head>");
+          popupParts.push("<body style=\"margin:2rem;font-family:sans-serif;background:#fff;color:#333\">");
+          popupParts.push("<p>Running Proteinarium, please wait...</p>");
+          popupParts.push("</" + "body></" + "html>");
+          popupDoc.write(popupParts.join(""));
+          popupDoc.close();
+      }
+      window.popUpWindow = popupWin
+
+      btn.textContent = "Running Proteinarium";
+      btn.disabled = true;
+
+      fetch(PYTHON_API + "/run_proteinarium", {
+        headers: {"Content-Type": "application/json"},
+        method: "POST",
+        body: JSON.stringify({
+          barcodes: barcodes,
+          top_n: top_n,
+          filteredGenesProteinarium: filteredGenesProteinarium,
+          maxVerticesToRender: 50,
+          metaClusterThreshold: 0.8,
+          bootstrappingRounds: 0,
+          maxPathLength: 3,
+          repulsionConstant: 1.2
         })
-        var top_n = parseInt(document.getElementById("topGenesProteinarium").value, 10);
-
-        if (!barcodes.length) {
-            barcodes = window.clusterSpots.barcode;
-        }
-
-        var filteredGenesProteinarium = [];
-        if (document.getElementById('filterMT').checked) filteredGenesProteinarium.push('MT-');
-        if (document.getElementById('filterRibosomal').checked) filteredGenesProteinarium.push('RPS');
-        if (document.getElementById('filterRibosomal').checked) filteredGenesProteinarium.push('RPL');
-        if (document.getElementById('filterLINC').checked) filteredGenesProteinarium.push('LINC');
-        if (document.getElementById('filterLOC').checked) filteredGenesProteinarium.push('LOC');
-        if (document.getElementById('filterORF').checked) filteredGenesProteinarium.push('ORF');
-        if (document.getElementById('filtermiRNA').checked) filteredGenesProteinarium.push('MIR');
-
-        var popupWin;
-        // Open popup on click so the browser does not block it
-        if (window.popUpWindow && !window.popUpWindow.closed) {
-            popupWin = window.popUpWindow;
-        } else {
-            popupWin = window.open("", "_blank", "width=880,height=620,left=100,top=80,scrollbars=yes,resizable=yes");
-            window.popUpWindow = popupWin
-        }
-
-        if (popupWin) {
-            var popupDoc = popupWin.document;
-            popupDoc.open();
-            var popupParts = [];
-            popupParts.push("<!DOCTYPE html><html><head><meta charset=\"UTF-8\"><title>Dendrogram</title></" + "head>");
-            popupParts.push("<body style=\"margin:2rem;font-family:sans-serif;background:#fff;color:#333\">");
-            popupParts.push("<p>Running Proteinarium, please wait...</p>");
-            popupParts.push("</" + "body></" + "html>");
-            popupDoc.write(popupParts.join(""));
-            popupDoc.close();
-        }
-        window.popUpWindow = popupWin
-
-        fetch(PYTHON_API + "/run_proteinarium", {
-          headers: {"Content-Type": "application/json"},
-          method: "POST",
-          body: JSON.stringify({
-            barcodes: barcodes,
-            top_n: top_n,
-            filteredGenesProteinarium: filteredGenesProteinarium,
-            maxVerticesToRender: 50,
-            metaClusterThreshold: 0.8,
-            bootstrappingRounds: 0,
-            maxPathLength: 3,
-            repulsionConstant: 1.2
-          })
-        })
-        .then(function(response) { return response.json(); })
-        .then(function(data) {
-            if (data.status == "success" && data.dendrogram_image_url) {
-                window.currentJobID = data.job_id;
-                window.dendrogramUrl = PYTHON_API + data.dendrogram_image_url;
-                window.popUpWindow = showDendrogramImage(window.dendrogramUrl + "&_=" + Date.now(), popupWin);
-            } else {
-                alert("Proteinarium did not return an image.");
-            }
-        })
-        .catch(function(err) {
-            if (popupWin && !popupWin.closed) {
-                popupWin.document.body.innerHTML = "<p>Error: " + (err.message || String(err)) + "</" + "p>";
-            } else {
-                alert("Proteinarium error: " + (err.message || String(err)));
-            }
-        });
+      })
+      .then(function(response) { return response.json(); })
+      .then(function(data) {
+          if (data.status == "success" && data.dendrogram_image_url) {
+              window.currentJobID = data.job_id;
+              window.dendrogramUrl = PYTHON_API + data.dendrogram_image_url;
+              window.popUpWindow = showDendrogramImage(window.dendrogramUrl + "&_=" + Date.now(), popupWin);
+          } else {
+              alert("Proteinarium did not return an image.");
+          }
+      })
+      .catch(function(err) {
+          if (popupWin && !popupWin.closed) {
+              popupWin.document.body.innerHTML = "<p>Error: " + (err.message || String(err)) + "</" + "p>";
+          } else {
+              alert("Proteinarium error: " + (err.message || String(err)));
+          }
+      })
+      .finally(function() {
+        btn.textContent = "Run Proteinarium";
+        btn.disabled = false;
       });
+    });
 
       // Display Dendrogram
       document.getElementById('btnShowDendrogram').addEventListener('click', function() {
@@ -3692,7 +3709,8 @@
 
 
     document.getElementById('btnRunSpatialDomainDetection').addEventListener('click', async function() {
-
+    var btn = this;
+      
     var annotationMethod = document.getElementById('cmbAnnotationMethod').value;
     if (annotationMethod === 'CustomReference' && !window.customReferenceUploaded) {
         alert('Please upload a reference file first.');
@@ -3708,147 +3726,160 @@
             alert('20 minimum marker genes required.');
             return;
         }
-        window.clusterAvgProportionsCARD = {};
 
-        var annotationMethod = document.getElementById('cmbAnnotationMethod').value;
+        btn.textContent = "Running Deconvolution";
+        btn.disabled = true;
+        try {
 
-        var response = await fetch(PYTHON_API + '/run_CARD', {
-            method: 'POST',
-            headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify({
-            min_count_gene: min_count_gene || 100,
-            min_count_spot: min_count_spot || 5,
-            min_markers: min_markers || 20,
-            topK: topK || 50,
-            annotationMethod: annotationMethod,
-            tissueType: window.tissueTypeData
-            })
-        });
-        var deconvolveData = await response.json();
+          window.clusterAvgProportionsCARD = {};
 
-        if (!response.ok || deconvolveData.error) {
-            alert(deconvolveData.error || 'Request failed');
-            return;
+          var annotationMethod = document.getElementById('cmbAnnotationMethod').value;
+
+          var response = await fetch(PYTHON_API + '/run_CARD', {
+              method: 'POST',
+              headers: {'Content-Type': 'application/json'},
+              body: JSON.stringify({
+              min_count_gene: min_count_gene || 100,
+              min_count_spot: min_count_spot || 5,
+              min_markers: min_markers || 20,
+              topK: topK || 50,
+              annotationMethod: annotationMethod,
+              tissueType: window.tissueTypeData
+              })
+          });
+          var deconvolveData = await response.json();
+
+          if (!response.ok || deconvolveData.error) {
+              alert(deconvolveData.error || 'Request failed');
+              return;
+          }
+          var barcodes = deconvolveData.barcodes;
+          if (!barcodes || !Array.isArray(barcodes)) {
+              alert('Invalid response: missing barcodes');
+              return;
+          }
+          var barcodeTopicMatrix = deconvolveData.theta;
+          var topicTypes = deconvolveData.topicTypes;
+          var x = deconvolveData.x;
+          var y = deconvolveData.y;
+          var maxTopics = [];
+          var barcodesPerTopic = {};
+          var topTopicsPerBarcode = {};
+          var topTopicsPerBarcodeProportions = {};
+          var barcodeProportions = [];
+          window.topicTypes = topicTypes;
+
+          for (var i = 0; i < barcodes.length; i++) {
+              var spot = barcodeTopicMatrix[i];
+              barcodeProportions.push(spot);
+
+              var indices = spot.map(function(v, idx) {return idx;});
+              indices.sort(function(a, b) {return spot[b] - spot[a];});
+              var allTopicsSorted = indices;
+              topTopicsPerBarcode[barcodes[i]] = allTopicsSorted;
+              topTopicsPerBarcodeProportions[barcodes[i]] = spot;
+
+              var maxTopic = spot.indexOf(Math.max.apply(null, spot));
+
+              maxTopics.push(String(maxTopic));
+
+              barcodesPerTopic[maxTopic] = barcodesPerTopic[maxTopic] || [];
+              barcodesPerTopic[maxTopic].push(barcodes[i]);
+
+          }
+
+
+          // Merge duplicate topic labels
+          var mergedBarcodesPerTopic = {};
+          var topicPvalues = deconvolveData.topicPvalues || [];
+          var mergedPvalues = {};
+          for (var topicIdx in barcodesPerTopic) {
+              var rawLabel = topicTypes[topicIdx];
+              mergedBarcodesPerTopic[rawLabel] = mergedBarcodesPerTopic[rawLabel] || [];
+              mergedBarcodesPerTopic[rawLabel] = mergedBarcodesPerTopic[rawLabel].concat(barcodesPerTopic[topicIdx]);
+              // Maximum p-value is kept when multiple topics are merged to same label
+              var pv = topicPvalues[topicIdx] != null ? topicPvalues[topicIdx] : 1;
+              if (mergedPvalues[rawLabel] == null || pv > mergedPvalues[rawLabel]) {
+                  mergedPvalues[rawLabel] = pv;
+              }
+          }
+
+          barcodesPerTopic = mergedBarcodesPerTopic;
+          for (var m = 0; m < maxTopics.length; m++) {
+              var rawLabel = topicTypes[maxTopics[m]];
+              maxTopics[m] = rawLabel
+          }
+
+          var topTopicsPerCluster = {};
+          var clusterAvgProportionsCARD = {};
+
+          for (var topic in barcodesPerTopic) {
+              var clusterSums = {};
+              var barcodeList = barcodesPerTopic[topic];
+              for (var i = 0; i < barcodeList.length; i++) {
+                  var barcode = barcodeList[i];
+                  var proportions = topTopicsPerBarcodeProportions[barcode];
+                  for (var j = 0; j < topicTypes.length; j++) {
+                      var topicType = topicTypes[j];
+                      clusterSums[j] = (clusterSums[j] || 0) + proportions[j];
+                  }
+              }
+              var clusterAverages = {};
+              var nBarcodes = barcodeList.length;
+              for (var cluster in clusterSums) {
+                  clusterAverages[cluster] = clusterSums[cluster] / Math.max(1, nBarcodes);
+              }
+
+              var sorted = Object.keys(clusterAverages).sort(function(a, b) {return clusterAverages[b] - clusterAverages[a];});
+              topTopicsPerCluster[topic] = sorted;
+              clusterAvgProportionsCARD[topic] = sorted.map(function(k) {return clusterAverages[k];});
+
+          }
+
+          window.clusterSpots = {barcode: barcodes, x: x, y: y, cluster: maxTopics};
+          window.deconvolutionProportions = barcodeProportions;
+          window.deconvolutionClusterSpots = window.clusterSpots;
+          window.deconvolutionTopicTypes = topicTypes;
+
+          var CARDClusterListContent = '';
+          // var STdeconvolveProportionListContent = '';
+
+          document.getElementById('CARDClusterList').innerHTML = '<div style="display: grid; grid-template-columns: 1fr 0.7fr 0.7fr; gap: 6px; padding: 2px 0; margin-bottom: 2px; font-weight: 600; font-size: 11px; border-bottom: 2px solid #ddd;">' +
+              '<div>Deconvolution ID</div><div>Cluster Size</div><div>p-value</div></div>';
+
+          var clusterIds = Object.keys(barcodesPerTopic).sort();
+          for (var idx = 0; idx < clusterIds.length; idx++) {
+              var topicId = clusterIds[idx];
+              var size = barcodesPerTopic[topicId].length;
+              var pval = mergedPvalues[topicId];
+              var pvalDisplay = pval != null ? (pval < 0.001 ? pval.toExponential(2) : pval.toFixed(3)) : '—';
+              document.getElementById('CARDClusterList').innerHTML += '<div style="display: grid; grid-template-columns: 1fr 0.7fr 0.7fr; gap: 12px; padding: 6px 0; font-size: 11px; border-bottom: 1px solid #eee; cursor: pointer;" data-topic="' + topicId + '" onclick="window.showClusterTopTopicsCARD(\'' + topicId.replace(/'/g, "\\'") + '\')">' +
+              '<div>' + topicId + '</div><div>' + size + '</div><div>' + pvalDisplay + '</div></div>';
+          }
+
+          if (window.selectedClusterId !== null && window.selectedClusterId !== undefined && clusterIds.indexOf(String(window.selectedClusterId)) >= 0) {
+            setVizRowSelected('CARDClusterList', 'data-topic', window.selectedClusterId);
+          }
+
+          window.componentRankings = deconvolveData.componentRankings || [];
+          renderCARDLatentComponentsTable();
+
+
+          window.topTopicsPerCluster = topTopicsPerCluster;
+          window.clusterAvgProportionsCARD = clusterAvgProportionsCARD;
+          document.getElementById('CARDResults').style.display = 'block';
+          document.getElementById('CODAtransformResults').style.display = 'block';
+          document.getElementById('exportContainer').style.display = '';
+
+      } catch (err) {
+          console.error("Deconvolution error:", err);
+          alert("Deconvolution error: " + (err.message || err));
+        } finally {
+          btn.textContent = "Run Deconvolution";
+          btn.disabled = false;
         }
-        var barcodes = deconvolveData.barcodes;
-        if (!barcodes || !Array.isArray(barcodes)) {
-            alert('Invalid response: missing barcodes');
-            return;
-        }
-        var barcodeTopicMatrix = deconvolveData.theta;
-        var topicTypes = deconvolveData.topicTypes;
-        var x = deconvolveData.x;
-        var y = deconvolveData.y;
-        var maxTopics = [];
-        var barcodesPerTopic = {};
-        var topTopicsPerBarcode = {};
-        var topTopicsPerBarcodeProportions = {};
-        var barcodeProportions = [];
-        window.topicTypes = topicTypes;
-
-        for (var i = 0; i < barcodes.length; i++) {
-            var spot = barcodeTopicMatrix[i];
-            barcodeProportions.push(spot);
-
-            var indices = spot.map(function(v, idx) {return idx;});
-            indices.sort(function(a, b) {return spot[b] - spot[a];});
-            var allTopicsSorted = indices;
-            topTopicsPerBarcode[barcodes[i]] = allTopicsSorted;
-            topTopicsPerBarcodeProportions[barcodes[i]] = spot;
-
-            var maxTopic = spot.indexOf(Math.max.apply(null, spot));
-
-            maxTopics.push(String(maxTopic));
-
-            barcodesPerTopic[maxTopic] = barcodesPerTopic[maxTopic] || [];
-            barcodesPerTopic[maxTopic].push(barcodes[i]);
-
-        }
-
-
-        // Merge duplicate topic labels
-        var mergedBarcodesPerTopic = {};
-        var topicPvalues = deconvolveData.topicPvalues || [];
-        var mergedPvalues = {};
-        for (var topicIdx in barcodesPerTopic) {
-            var rawLabel = topicTypes[topicIdx];
-            mergedBarcodesPerTopic[rawLabel] = mergedBarcodesPerTopic[rawLabel] || [];
-            mergedBarcodesPerTopic[rawLabel] = mergedBarcodesPerTopic[rawLabel].concat(barcodesPerTopic[topicIdx]);
-            // Maximum p-value is kept when multiple topics are merged to same label
-            var pv = topicPvalues[topicIdx] != null ? topicPvalues[topicIdx] : 1;
-            if (mergedPvalues[rawLabel] == null || pv > mergedPvalues[rawLabel]) {
-                mergedPvalues[rawLabel] = pv;
-            }
-        }
-
-        barcodesPerTopic = mergedBarcodesPerTopic;
-        for (var m = 0; m < maxTopics.length; m++) {
-            var rawLabel = topicTypes[maxTopics[m]];
-            maxTopics[m] = rawLabel
-        }
-
-        var topTopicsPerCluster = {};
-        var clusterAvgProportionsCARD = {};
-
-        for (var topic in barcodesPerTopic) {
-            var clusterSums = {};
-            var barcodeList = barcodesPerTopic[topic];
-            for (var i = 0; i < barcodeList.length; i++) {
-                var barcode = barcodeList[i];
-                var proportions = topTopicsPerBarcodeProportions[barcode];
-                for (var j = 0; j < topicTypes.length; j++) {
-                    var topicType = topicTypes[j];
-                    clusterSums[j] = (clusterSums[j] || 0) + proportions[j];
-                }
-            }
-            var clusterAverages = {};
-            var nBarcodes = barcodeList.length;
-            for (var cluster in clusterSums) {
-                clusterAverages[cluster] = clusterSums[cluster] / Math.max(1, nBarcodes);
-            }
-
-            var sorted = Object.keys(clusterAverages).sort(function(a, b) {return clusterAverages[b] - clusterAverages[a];});
-            topTopicsPerCluster[topic] = sorted;
-            clusterAvgProportionsCARD[topic] = sorted.map(function(k) {return clusterAverages[k];});
-
-        }
-
-        window.clusterSpots = {barcode: barcodes, x: x, y: y, cluster: maxTopics};
-        window.deconvolutionProportions = barcodeProportions;
-        window.deconvolutionClusterSpots = window.clusterSpots;
-        window.deconvolutionTopicTypes = topicTypes;
-
-        var CARDClusterListContent = '';
-        // var STdeconvolveProportionListContent = '';
-
-        document.getElementById('CARDClusterList').innerHTML = '<div style="display: grid; grid-template-columns: 1fr 0.7fr 0.7fr; gap: 6px; padding: 2px 0; margin-bottom: 2px; font-weight: 600; font-size: 11px; border-bottom: 2px solid #ddd;">' +
-            '<div>Deconvolution ID</div><div>Cluster Size</div><div>p-value</div></div>';
-
-        var clusterIds = Object.keys(barcodesPerTopic).sort();
-        for (var idx = 0; idx < clusterIds.length; idx++) {
-            var topicId = clusterIds[idx];
-            var size = barcodesPerTopic[topicId].length;
-            var pval = mergedPvalues[topicId];
-            var pvalDisplay = pval != null ? (pval < 0.001 ? pval.toExponential(2) : pval.toFixed(3)) : '—';
-            document.getElementById('CARDClusterList').innerHTML += '<div style="display: grid; grid-template-columns: 1fr 0.7fr 0.7fr; gap: 12px; padding: 6px 0; font-size: 11px; border-bottom: 1px solid #eee; cursor: pointer;" data-topic="' + topicId + '" onclick="window.showClusterTopTopicsCARD(\'' + topicId.replace(/'/g, "\\'") + '\')">' +
-            '<div>' + topicId + '</div><div>' + size + '</div><div>' + pvalDisplay + '</div></div>';
-        }
-
-        if (window.selectedClusterId !== null && window.selectedClusterId !== undefined && clusterIds.indexOf(String(window.selectedClusterId)) >= 0) {
-          setVizRowSelected('CARDClusterList', 'data-topic', window.selectedClusterId);
-        }
-
-        window.componentRankings = deconvolveData.componentRankings || [];
-        renderCARDLatentComponentsTable();
-
-
-        window.topTopicsPerCluster = topTopicsPerCluster;
-        window.clusterAvgProportionsCARD = clusterAvgProportionsCARD;
-        document.getElementById('CARDResults').style.display = 'block';
-        document.getElementById('CODAtransformResults').style.display = 'block';
-        document.getElementById('exportContainer').style.display = '';
-
-    }});
+      }
+    });
 
     // Show Proportions
     document.getElementById('btnShowCARDProportions').addEventListener('click', function() {
