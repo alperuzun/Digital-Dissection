@@ -24,7 +24,7 @@ The tool will launch without an API key. However, the chat Exploration feature w
 
 ## Launching the tool
 
-From the `Docker` folder, run the start script:
+From the `Digital-Dissection` folder, run the start script:
 
 ```bash
 ./start.sh
