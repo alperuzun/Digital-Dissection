@@ -5,29 +5,196 @@
   <title>Prototype Processor</title>
 
   <style>
+    /* Web fonts */
+    @font-face {
+      font-family: 'JetBrains Mono';
+      font-style: normal;
+      font-weight: 400;
+      font-display: swap;
+      src: url('fonts/jetbrains-mono-v24-latin-regular.woff2') format('woff2');
+    }
+    @font-face {
+      font-family: 'JetBrains Mono';
+      font-style: normal;
+      font-weight: 500;
+      font-display: swap;
+      src: url('fonts/jetbrains-mono-v24-latin-500.woff2') format('woff2');
+    }
+
     /* Base Style */
     body {
       font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-      background: #837b7b;
+      font-size: 13px;
+      background: #EBE2CE;
+      color: #1A1A1A;
       margin: 0;
       padding: 1rem;
       height: 100vh;
       box-sizing: border-box;
-      /* Grid line background */
+    }
+
+    /* Hex stipple background */
+    body::before {
+      content: "";
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
       background-image:
-        linear-gradient(rgba(255, 255, 255, 0.9) 1px, transparent 1px),
-        linear-gradient(90deg, rgba(255, 255, 255, 0.9) 1px, transparent 1px);
-      background-size: 80px 80px;
-      /* Glow from the sides */
-      box-shadow: inset 100px 0 40px -5px rgba(92, 122, 243, 0.28), 
-      inset -100px 0 40px -5px rgba(92, 122, 243, 0.28);
+        /* Two layers of hex dots */
+        radial-gradient(circle, rgba(0,0,0,0.15) 1.4px, transparent 1.8px),
+        radial-gradient(circle, rgba(0,0,0,0.15) 1.4px, transparent 1.8px),
+
+        radial-gradient(circle, rgba(0,0,0,0.04) 1px, transparent 1.4px),
+        radial-gradient(circle, rgba(0,0,0,0.04) 1px, transparent 1.4px);
+      background-size: 22px 38px, 22px 38px, 8px 14px, 8px 14px;
+      background-position: 0 0, 11px 19px, 0 0, 4px 7px;
+      -webkit-mask-image: radial-gradient(circle at top left, black 0%, black 30%, transparent 90%);
+              mask-image: radial-gradient(circle at top left, black 0%, black 30%, transparent 90%);
+      mix-blend-mode: multiply;
+      z-index: 0;
+    }
+
+    /* App-level header */
+    .app-header {
+      position: relative;
+      z-index: 100;
+      display: grid;
+      grid-template-columns: 1fr;
+      align-items: center;
+      gap: 1rem;
+      padding: 0.6rem 1rem;
+      margin-bottom: 0.75rem;
+      background: #FAF8F4;
+      border: 1px solid #D9D3C7;
+      border-radius: 8px;
+    }
+    .app-header .brand {
+      display: flex;
+      align-items: baseline;
+      gap: 0.6rem;
+      white-space: nowrap;
+    }
+    .app-header .brand-mark {
+      font-family: Georgia, "Times New Roman", serif;
+      font-style: italic;
+      font-size: 22px;
+      letter-spacing: -0.01em;
+      color: #1A1A1A;
+    }
+    .app-header .brand-sub {
+      font-family: system-ui, sans-serif;
+      font-size: 10.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.14em;
+      color: #6B6862;
     }
 
     .main-container {
       display: flex;
       flex-direction: row;
-      height: calc(100vh - 2rem);
+      height: calc(100vh - 2rem - 56px);
       gap: 1rem;
+    }
+
+    /* Left Icon Rail */
+    .icon-rail {
+      position: relative;
+      z-index: 100;
+      width: 48px;
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-start;
+      gap: 10px;
+      padding: 10px 0;
+      background: #FAF8F4;
+      border: 1px solid #D9D3C7;
+      border-radius: 8px;
+      overflow: visible;
+    }
+
+    .icon-rail-btn {
+      position: relative;
+      box-sizing: border-box;
+      width: 36px;
+      height: 36px;
+      padding: 0;
+      display: grid;
+      place-items: center;
+      background: transparent;
+      border: 1px solid transparent;
+      border-radius: 6px;
+      color: #555;
+      font: inherit;
+      cursor: pointer;
+      transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+    }
+    .icon-rail-btn:hover {
+      background: #ECE7DD;
+      color: #111;
+      transform: none;
+      box-shadow: none;
+    }
+    .icon-rail-btn.active {
+      background: #F4F1EB;
+      color: #111;
+      border-color: #C8C1B2;
+    }
+    .icon-rail-btn.active::before {
+      content: "";
+      position: absolute;
+      left: -1px; top: 6px; bottom: 6px;
+      width: 2px;
+      background: #7E2A1F;
+    }
+    .icon-rail-btn svg {
+      width: 18px;
+      height: 18px;
+      stroke: currentColor;
+      fill: none;
+      stroke-width: 1.4;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .icon-rail-btn .num {
+      position: absolute;
+      top: 1px;
+      right: 2px;
+      font-size: 8px;
+      font-weight: 600;
+      color: #888;
+      letter-spacing: 0.04em;
+      font-family: ui-monospace, "SF Mono", Menlo, monospace;
+      line-height: 1;
+    }
+    .icon-rail-btn.active .num {color: #111;}
+
+    /* Tooltip on hover */
+    .icon-rail-btn[data-label]::after {
+      content: attr(data-label);
+      position: absolute;
+      left: calc(100% + 10px);
+      top: 50%;
+      transform: translateY(-50%);
+      background: #111;
+      color: #fff;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 4px 8px;
+      border-radius: 4px;
+      white-space: nowrap;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.12s ease;
+      z-index: 9999;
+    }
+    .icon-rail-btn:hover[data-label]::after { opacity: 1; }
+    .icon-rail-divider {
+      width: 24px;
+      height: 1px;
+      background: rgba(0, 0, 0, 0.12);
+      margin: 4px 0;
     }
 
     /* Left Panel */
@@ -38,39 +205,45 @@
       min-width: 400px;
     }
 
-    /* Left panel tab bar - thin rectangles touching the line */
+    /* Left panel tab bar */
     .left-panel-tab-bar {
       display: flex;
       flex-direction: row;
-      gap: 0.2rem;
-      padding: 2px 0.5rem 0 0.5rem;
+      gap: 0;
+      padding: 0 0.5rem;
       background: transparent;
       flex-shrink: 0;
-      align-items: flex-end;
+      align-items: stretch;
       min-height: 18px;
-      border-bottom: 1px solid #ccc;
+      border-bottom: 1px solid #D9D3C7;
       box-sizing: border-box;
     }
 
     .left-tab-btn {
-      padding: 2px 8px 3px 8px;
-      font-size: 0.6rem;
-      font-weight: 600;
-      color: #fff;
-      background: #000;
+      background: transparent;
+      color: #6B6862;
       border: none;
-      border-radius: 3px 3px 0 0;
+      border-bottom: 2px solid transparent;
+      border-radius: 0;
+      font-family: system-ui, sans-serif;
+      font-size: 11px;
+      font-weight: 500;
+      letter-spacing: 0.01em;
+      padding: 4px 10px 5px;
+      margin-bottom: -1px;
       cursor: pointer;
       line-height: 1.2;
-      margin-bottom: -1px;
     }
 
     .left-tab-btn:hover {
-      background: #333;
+      background: transparent;
+      color: #1A1A1A;
     }
 
     .left-tab-btn.active {
-      background: #000;
+      background: transparent;
+      color: #1A1A1A;
+      border-bottom-color: #7E2A1F;
     }
 
     .left-panel-tab-content {
@@ -96,7 +269,7 @@
 
     .tissue-container {
       flex: 1;
-      border: 1px solid #000;
+      border: 1px solid #D9D3C7;
       background: #fff;
       padding: 0;
       box-sizing: border-box;
@@ -126,12 +299,12 @@
     /* Floating ROI Status */
     .floatingROI {
         position: fixed;
-        top: 40px;
-        left: 20px;
+        top: 120px;
+        left: 90px;
         width: 100px;
         padding: 0.5rem 0.75rem;
-        background: rgba(255, 255, 255, 0.25);
-        border: 1px solid #ddd;
+        background: #FAF8F4;
+        border: 1px solid #D9D3C7;
         border-radius: 8px;
         box-shadow: 0 6px 18px rgba(0, 0, 0, 0.05);
         font-size: 0.65rem;
@@ -219,9 +392,9 @@
       flex: 1;
       position: relative;
       min-width: 500px;
-      border: 1px solid #ccc;
-      border-radius: 12px;
-      background: #fff;
+      background: #FAF8F4;
+      border: 1px solid #D9D3C7;
+      border-radius: 8px;
       overflow: hidden;
     }
 
@@ -229,15 +402,9 @@
     .tab-content-area {
       width: 100%;
       height: 100%;
-      padding: 1.5rem;
-      padding-right: 8rem;
+      padding: 1.25rem 1.5rem;
       overflow-y: auto;
       box-sizing: border-box;
-      transition: padding-right 0.25s ease;
-    }
-
-    .right-panel.tab-bar-collapsed .tab-content-area {
-      padding-right: 3.5rem;
     }
 
     .tab-page {
@@ -248,86 +415,17 @@
       display: block;
     }
 
-    /* Vertical Tab Bar */
-    .vertical-tab-bar {
-      position: absolute;
-      right: 0;
-      top: 0;
-      bottom: 0;
-      width: 120px;
-      background: transparent;
-      display: flex;
-      flex-direction: column;
-      padding: 0.5rem 0.5rem;
-      gap: 0.2rem;
-      z-index: 10;
-      transition: width 0.25s ease;
-    }
-
-    .vertical-tab-bar.collapsed {
-      width: 52px;
-    }
-
-    .vertical-tab-bar.collapsed .tab-list {
-      display: none;
-    }
-
-    .tab-menu-toggle {
-      padding: 0.5rem 0.35rem;
-      border: none;
-      background: transparent;
-      cursor: pointer;
-      font-size: 0.65rem;
-      font-weight: 600;
-      color: #555;
-      text-align: center;
-      border-radius: 8px;
-      transition: background 0.25s ease, color 0.2s ease;
-      flex-shrink: 0;
-    }
-
-    .tab-menu-toggle:hover {
-      background: rgba(255, 255, 255, 0.5);
-      backdrop-filter: blur(12px);
-      -webkit-backdrop-filter: blur(12px);
-      color: #111;
-    }
-
-    .tab-list {
-      display: flex;
-      flex-direction: column;
-      gap: 0.2rem;
-      flex: 1;
-      min-height: 0;
-    }
-
-    .tab-button {
-      padding: 0.5rem 0.5rem;
-      border: none;
-      background: transparent;
-      cursor: pointer;
-      font-size: 0.6rem;
-      font-weight: 600;
-      color: #555;
-      text-align: center;
-      border-radius: 8px;
-      transition: background 0.25s ease, color 0.2s ease, font-size 0.2s ease, transform 0.2s ease;
-    }
-
-    .tab-button:hover {
-      background: rgba(255, 255, 255, 0.5);
-      backdrop-filter: blur(12px);
-      -webkit-backdrop-filter: blur(12px);
-      color: #111;
-      font-size: 0.75rem;
-      transform: scale(1.02);
-    }
-
-    .tab-button.active {
-      background: rgba(220, 220, 220, 0.5);
-      backdrop-filter: blur(10px);
-      -webkit-backdrop-filter: blur(10px);
-      color: #111;
+    .tab-page > h2 {
+      font-family: Georgia, "Times New Roman", serif;
+      font-style: italic;
+      font-weight: 400;
+      font-size: 26px;
+      letter-spacing: -0.01em;
+      color: #1A1A1A;
+      margin: 0 0 1rem 0;
+      text-align: left;
+      padding-bottom: 0.75rem;
+      border-bottom: 1px solid #D9D3C7;
     }
 
     /* Common Elements */
@@ -342,18 +440,26 @@
       margin-bottom: 1rem;
     }
 
-    input[type="text"] {
-      padding: 8px;
-      border: 1px solid #ddd;
-      border-radius: 4px;
-      font-size: 0.9rem;
+    input[type="text"],
+    input[type="number"],
+    select {
+      height: 30px;
+      padding: 0 9px;
+      border: 1px solid #C8C1B2;
+      background: #FFFFFF;
+      border-radius: 3px;
+      font-family: "Times New Roman", Times, serif;
+      font-size: 12.5px;
+      color: #1A1A1A;
+      box-sizing: border-box;
     }
 
-    input[type="number"] {
-      padding: 8px;
-      border: 1px solid #ddd;
-      border-radius: 4px;
-      font-size: 0.9rem;
+    input[type="text"]:focus,
+    input[type="number"]:focus,
+    select:focus {
+      outline: none;
+      border-color: #7E2A1F;
+      box-shadow: 0 0 0 3px rgba(126, 42, 31, 0.15);
     }
 
     .buttons {
@@ -364,38 +470,22 @@
     }
 
     button {
+      background: #FAF8F4;
+      color: #1A1A1A;
+      border: 1px solid #C8C1B2;
+      border-radius: 4px;
+      padding: 5px 10px;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      font-size: 11px;
+      font-weight: 500;
+      letter-spacing: 0.01em;
       cursor: pointer;
-      border-radius: 999px;
-      padding: 0.4rem 1rem;
-      border: none;
-      font-size: 0.7rem;
-      font-weight: 600;
-      background: #0a8dbc;
-      color: white;
-      transition: transform 0.05s ease, box-shadow 0.1s ease, background 0.15s ease;
-    }
-
-    button.secondary {
-      background: #adc3f0;
-      color: #113789;
+      transition: background 0.12s, border-color 0.12s;
     }
 
     button:hover {
-      transform: translateY(-1px);
-      box-shadow: 0 4px 10px rgba(0,0,0,0.12);
-    }
-
-    button:active {
-      transform: translateY(0);
-      box-shadow: none;
-    }
-
-    select {
-      width: 100%;
-      padding: 4px; 
-      border: 1px solid #ddd; 
-      border-radius: 4px; 
-      font-size: 0.8rem
+      background: #ECE7DD;
+      border-color: #6B6862;
     }
 
     .load-data-row {
@@ -417,33 +507,154 @@
     }
 
     .load-data-btn {
-      background: #fff;
-      color: #000;
-      border: 1px solid #000;
-      border-radius: 8px;
-      padding: 0.3rem 0.6rem;
-      font-size: 0.65rem;
-      font-weight: 600;
+      background: #FAF8F4;
+      color: #1A1A1A;
+      border: 1px solid #C8C1B2;
+      border-radius: 4px;
+      padding: 5px 10px;
+      font-size: 11px;
+      font-weight: 500;
+      letter-spacing: 0.01em;
       cursor: pointer;
+      transition: background 0.12s, border-color 0.12s;
     }
 
     .load-data-btn:hover {
-      background: #f0f0f0;
+      background: #ECE7DD;
+      border-color: #6B6862;
     }
 
     /* Viz Column */
     .viz-column {
-      border: 1px solid #ddd;
-      border-radius: 8px;
-      padding: 1rem;
-      background: #fafafa;
-      margin-bottom: 1rem;
+      background: #FAF8F4;
+      border: 1px solid #D9D3C7;
+      border-radius: 6px;
+      padding: 0.85rem 1rem 1rem;
+      margin-bottom: 0.85rem;
     }
 
     .viz-column h2 {
       margin-top: 0;
       font-size: 1.1rem;
       color: #333;
+    }
+
+    .viz-column h3 {
+      font-family: system-ui, sans-serif;
+      font-weight: 600;
+      font-size: 13px;
+      color: #1A1A1A;
+      margin: 0 0 0.6rem;
+      padding-bottom: 0.4rem;
+      border-bottom: 1px dashed #D9D3C7;
+      letter-spacing: 0;
+    }
+
+    /* File Processing */
+    .step-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 0.55rem;
+      margin-bottom: 0.75rem;
+    }
+    @media (max-width: 1280px) {
+      .step-grid { grid-template-columns: 1fr; }
+    }
+    .step-card {
+      padding: 0.6rem 0.7rem;
+      background: #fff;
+      border: 1px solid #D9D3C7;
+      border-radius: 5px;
+    }
+    .step-title {
+      font-size: 12px;
+      font-weight: 600;
+      color: #1A1A1A;
+      margin-bottom: 6px;
+    }
+    .step-action {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+    }
+    .step-status {
+      font-size: 10px;
+      color: #6B6862;
+      font-family: ui-monospace, "SF Mono", Menlo, monospace;
+    }
+
+    /* Actions  */
+    .step-aux {
+      display: flex;
+      flex-direction: column;
+      gap: 0.4rem;
+      padding-top: 0.6rem;
+      border-top: 1px dashed #D9D3C7;
+    }
+    .step-aux-row {
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+      flex-wrap: wrap;
+    }
+    .step-aux-label {
+      flex-shrink: 0;
+      font-family: "Times New Roman", Times, serif;
+      font-size: 9.5px;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: #9A968E;
+      width: 56px;
+    }
+    .step-aux-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      font-size: 11px;
+      color: #3A3A37;
+      font-weight: normal;
+      margin-bottom: 0;
+    }
+    .step-aux-toggle input[type="range"] { width: 110px; }
+    .step-aux-num {
+      font-family: ui-monospace, "SF Mono", Menlo, monospace;
+      font-size: 10px;
+      color: #6B6862;
+      min-width: 32px;
+    }
+
+    /* Cluster Settings */
+    .cluster-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 0.7rem;
+      margin-bottom: 0.85rem;
+    }
+    @media (max-width: 1280px) {
+      .cluster-grid { grid-template-columns: 1fr 1fr; }
+    }
+    .cluster-grid .field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .cluster-grid .field label {
+      font-family: "Times New Roman", Times, serif;
+      font-size: 9.5px;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: #9A968E;
+      font-weight: 500;
+      margin-bottom: 0;
+    }
+    .cluster-actions {
+      display: flex;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+      align-items: center;
+      padding-top: 0.65rem;
+      border-top: 1px dashed #D9D3C7;
     }
 
     /* Legend Bar  */
@@ -644,7 +855,7 @@
       background: #e8e8e8;
     }
 
-    /* Hover highlights for selectable table rows */
+    /* Hovering highlighting */
     #CARDClusterList > div[data-topic]:hover,
     #CARDLatentComponentList > div[data-latent-index]:hover,
     #CARDTopicsList > div:not(:first-child):hover,
@@ -727,14 +938,50 @@
 
   <div id="floatingLegend" class="clusterLegend"></div>
 
+  <!-- App header -->
+  <header class="app-header">
+    <div class="brand">
+      <span class="brand-mark">Digital Dissection</span>
+      <span class="brand-sub">Visium Spatial Workbench</span>
+    </div>
+  </header>
+
   <!-- Main layout -->
   <div class="main-container">
+
+    <!-- Left icon rail for tab navigation-->
+    <nav class="icon-rail" id="iconRail" aria-label="Stage navigation">
+      <button type="button" class="icon-rail-btn active" data-rail-tab="tab1" data-label="Cluster Selection">
+        <span class="num">01</span>
+        <svg viewBox="0 0 24 24"><circle cx="6" cy="7" r="1.6"/><circle cx="11" cy="5" r="1.6"/><circle cx="9" cy="11" r="1.6"/><circle cx="16" cy="9" r="1.6"/><circle cx="18" cy="14" r="1.6"/><circle cx="13" cy="17" r="1.6"/><circle cx="7" cy="16" r="1.6"/></svg>
+      </button>
+      <button type="button" class="icon-rail-btn" data-rail-tab="tab2" data-label="ROI Analysis">
+        <span class="num">02</span>
+        <svg viewBox="0 0 24 24"><path d="M5 5 L10 4 L15 7 L19 11 L18 17 L13 19 L7 18 L4 13 Z"/><circle cx="11" cy="11" r="0.8" fill="currentColor"/></svg>
+      </button>
+      <button type="button" class="icon-rail-btn" data-rail-tab="tab3" data-label="PPI Analysis">
+        <span class="num">03</span>
+        <svg viewBox="0 0 24 24"><circle cx="7" cy="6" r="2"/><circle cx="17" cy="8" r="2"/><circle cx="12" cy="14" r="2"/><circle cx="6" cy="18" r="2"/><line x1="8.5" y1="7" x2="15" y2="7.5"/><line x1="13.5" y1="13" x2="16" y2="9.5"/><line x1="10.5" y1="13" x2="8" y2="7.5"/><line x1="11" y1="15.5" x2="7.5" y2="17"/></svg>
+      </button>
+      <button type="button" class="icon-rail-btn" data-rail-tab="tab4" data-label="Deconvolution">
+        <span class="num">04</span>
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><line x1="12" y1="12" x2="12" y2="4"/><line x1="12" y1="12" x2="19.5" y2="9.3"/><line x1="12" y1="12" x2="17.1" y2="18.1"/></svg>
+      </button>
+      <button type="button" class="icon-rail-btn" data-rail-tab="tab5" data-label="Cluster Composition">
+        <span class="num">05</span>
+        <svg viewBox="0 0 24 24"><rect x="4" y="14" width="3" height="6"/><rect x="9" y="9" width="3" height="11"/><rect x="14" y="11" width="3" height="9"/><line x1="3" y1="20.5" x2="20" y2="20.5"/></svg>
+      </button>
+      <button type="button" class="icon-rail-btn" data-rail-tab="tab6" data-label="Chat Exploration">
+        <span class="num">06</span>
+        <svg viewBox="0 0 24 24"><path d="M5 6h12a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2h-7l-4 3v-3H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z"/></svg>
+      </button>
+    </nav>
 
     <!-- Left panel -->
     <div class="left-panel">
       <div class="left-panel-tab-bar">
         <button type="button" class="left-tab-btn active" data-left-tab="leftTabTissue">Tissue</button>
-        <button type="button" class="left-tab-btn" data-left-tab="leftTabROI">ROI Images</button>
+        <button type="button" class="left-tab-btn" data-left-tab="leftTabROI">ROI Plates</button>
       </div>
 
       <div class="left-panel-tab-content">
@@ -768,74 +1015,100 @@
       <div class="tab-content-area">
 
         <!-- Cluster selection -->
-        <div id="tab1" class="tab-page active">
-          <h2 style="text-align: center;">Cluster Selection</h2>
+        <div id="tab1" class="tab-page active" data-stage="Stage I — Preprocessing & QC">
+          <h2>Cluster Selection</h2>
 
           <input type="file" id="inputImage" accept=".png,.jpg,.jpeg,.tif,.tiff,.bmp,.gif" style="display:none;" />
           <input type="file" id="inputPositions" accept=".csv" style="display:none;" />
           <input type="file" id="inputScalefactors" accept=".json" style="display:none;" />
           <input type="file" id="inputH5" accept=".h5" style="display:none;" />
 
-          <!-- Tissue image toggle and spot opacity -->
+          <!-- File Processing — 3 step cards + Actions / Display rows -->
           <div class="viz-column" style="margin-bottom: 1rem;">
             <h3 style="margin-top: 0;">File Processing</h3>
-            <div style="display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 0.5rem;">
-              <button type="button" id="btnUploadImage" class="load-data-btn">1) Open Histology Image</button>
-              <button type="button" id="btnUploadPositions" class="load-data-btn">2) Load Positions (CSV + JSON)</button>
-              <button type="button" id="btnUploadH5" class="load-data-btn">3) Load molecule_info.h5</button>
-              <button type="button" id="btnQCFilter" class="load-data-btn">QC Filter Barcodes</button>
-              <button type="button" id="saveROIbtn" class="load-data-btn">Save ROI</button>
-            </div>
-            <div style="display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 0.5rem;">
-              <span id="statusImage" class="hint"></span>
-              <span id="statusPositions" class="hint"></span>
-              <span id="statusH5" class="hint"></span>
-            </div>
-            <label style="display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.5rem; font-weight: normal; font-size: 0.65rem;">
-              <input type="checkbox" id="showTissueImage" checked />
-              <span>Show tissue image</span>
-            </label>
 
-            <div style="display: flex; align-items: center; gap: 0.5rem;">
-              <label for="spotOpacitySlider" style="font-weight: normal; font-size: 0.65rem;">Spot opacity</label>
-              <input type="range" id="spotOpacitySlider" min="0" max="100" value="90" style="width: 100px;" />
-              <span id="spotOpacityValue" style="font-size: 0.65rem;">90%</span>
+            <div class="step-grid">
+              <div class="step-card">
+                <div class="step-title">1) Histology Image</div>
+                <div class="step-action">
+                  <button type="button" id="btnUploadImage" class="load-data-btn">Open Image</button>
+                  <span id="statusImage" class="step-status"></span>
+                </div>
+              </div>
+
+              <div class="step-card">
+                <div class="step-title">2) Spot Positions</div>
+                <div class="step-action">
+                  <button type="button" id="btnUploadPositions" class="load-data-btn">Load Positions</button>
+                  <span id="statusPositions" class="step-status"></span>
+                </div>
+              </div>
+
+              <div class="step-card">
+                <div class="step-title">3) Molecule Info</div>
+                <div class="step-action">
+                  <button type="button" id="btnUploadH5" class="load-data-btn">Load .h5</button>
+                  <span id="statusH5" class="step-status"></span>
+                </div>
+              </div>
+            </div>
+
+            <div class="step-aux">
+              <div class="step-aux-row">
+                <span class="step-aux-label">Actions</span>
+                <button type="button" id="btnQCFilter" class="load-data-btn">QC Filter Barcodes</button>
+                <button type="button" id="saveROIbtn" class="load-data-btn">Save ROI</button>
+              </div>
+              <div class="step-aux-row">
+                <span class="step-aux-label">Display</span>
+                <label class="step-aux-toggle">
+                  <input type="checkbox" id="showTissueImage" checked />
+                  <span>Show tissue image</span>
+                </label>
+                <label class="step-aux-toggle" for="spotOpacitySlider">
+                  <span>Spot opacity</span>
+                  <input type="range" id="spotOpacitySlider" min="0" max="100" value="90" />
+                  <span id="spotOpacityValue" class="step-aux-num">90%</span>
+                </label>
+              </div>
             </div>
           </div>
 
-          <!-- Cluster settings -->
-            <div class="viz-column" style="margin-bottom: 1rem;">
-                <h3 style="margin-top: 0;">Cluster settings</h3>
-                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem;">
-                <div>
-                    <label for="cmbCluster" style="font-size: 0.75rem;">Transcriptomics Clustering Method</label>
-                    <select id="cmbCluster" style="width: 200px">
-                    <option value="louvain">Louvain</option>
-                    <option value="louvain_multilevel">Louvain with Multilevel</option>
-                    <option value="slm">SLM (Smart Local Moving)</option>
-                    <option value="leiden">Leiden</option>
-                    </select>
-                </div>
-                <div>
-                    <label for="spnNcells" style="font-size: 0.75rem;">Sketch Size</label>
-                    <input type="number" id="spnNcells" value="50000" style="height: 7px; width: 200px;"/>
-                </div>
-                <div>
-                    <label for="spnResolution" style="font-size: 0.75rem;">Resolution</label>
-                    <input type="number" id="spnResolution" value="0.5" style="height: 7px; width: 200px;"/>
-                </div>
-                </div>
-                <div style="display: flex; gap: 20px; font-size: 0.75rem; flex-wrap: wrap;">
-                <button type="button" id="btnRunCluster" class="load-data-btn" style="margin-top: 10px;">Run Clustering</button>
-                <button type="button" id="btnDisplayClusters" class="load-data-btn" style="margin-top: 10px;">Display Clusters</button>
-                <button type="button" id="btnExportTissuePlot" class="load-data-btn" style="margin-top: 10px;">Export Tissue/Spots Image</button>
-                </div>
+          <!-- Cluster Settings -->
+          <div class="viz-column" style="margin-bottom: 1rem;">
+            <h3 style="margin-top: 0;">Cluster Settings</h3>
+
+            <div class="cluster-grid">
+              <div class="field">
+                <label for="cmbCluster">Clustering Method</label>
+                <select id="cmbCluster">
+                  <option value="louvain">Louvain</option>
+                  <option value="louvain_multilevel">Louvain (multilevel)</option>
+                  <option value="slm">SLM — Smart Local Moving</option>
+                  <option value="leiden">Leiden</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="spnNcells">Sketch Size</label>
+                <input type="number" id="spnNcells" value="50000" />
+              </div>
+              <div class="field">
+                <label for="spnResolution">Resolution</label>
+                <input type="number" id="spnResolution" value="0.5" step="0.1" />
+              </div>
             </div>
+
+            <div class="cluster-actions">
+              <button type="button" id="btnRunCluster" class="load-data-btn">Run Clustering</button>
+              <button type="button" id="btnDisplayClusters" class="load-data-btn">Display Clusters</button>
+              <button type="button" id="btnExportTissuePlot" class="load-data-btn">Export Tissue/Spots Image</button>
+            </div>
+          </div>
 
         </div>
 
-        <!-- ROI Analysis (empty for now) -->
-        <div id="tab2" class="tab-page">
+        <!-- ROI Analysis -->
+        <div id="tab2" class="tab-page" data-stage="Stage II — Region of Interest">
           <h2>ROI Analysis</h2>
 
           <!-- ROI List -->
@@ -859,7 +1132,7 @@
               </div>
               <div>
                 <label for="spnTopN" style="font-size: 0.75rem;">Top N genes</label>
-                <input type="number" id="spnTopN" value="30" style="height: 7px; width: 200px;"/>
+                <input type="number" id="spnTopN" value="30" style="width: 200px;"/>
               </div>
               <div>
                 <label for="cmbDataTransformation" style="font-size: 0.75rem;">Data Transformation</label>
@@ -873,7 +1146,7 @@
               </div>
               <div>
                 <label for="txtViolinGenes" style="font-size: 0.75rem;">Violin genes</label>
-                <input type="text" id="txtViolinGenes" style="height: 7px; width: 200px;"/>
+                <input type="text" id="txtViolinGenes" style="width: 200px;"/>
               </div>
             </div>
 
@@ -899,7 +1172,7 @@
             <h3 style="margin-top: 0;">Gene Lookup</h3>
 
             <div id="geneSearchInputGroup">
-              <input type="text" id="geneSearchInput" placeholder="Enter Gene Symbol(s) Here" />
+              <input type="text" id="geneSearchInput" placeholder="Enter Gene Symbol(s) Here" style="width: 75%;" />
               <button id="btnGeneSearch">Search</button>
               <div style="display: flex; flex-direction: row; gap: 10px; align-items: flex-end;">
                 <select id="cmbGeneVisualize" style="margin-left:6px; width: 100px; margin-top: 10px; display: none;"></select>
@@ -923,7 +1196,7 @@
         </div>
 
         <!-- PPI analysis -->
-        <div id="tab3" class="tab-page">
+        <div id="tab3" class="tab-page" data-stage="Stage III — Protein–Protein Interaction">
           <h2>PPI Analysis</h2>
 
           <div style="position: relative; margin-bottom: 1rem;">
@@ -941,7 +1214,7 @@
           <div style="display: flex; flex-direction: row; gap: 10px; align-items: flex-end;">
             <div style="display: flex; flex-direction: column; gap: 4px;">
                 <label for="topGenesProteinarium" style="font-size: 0.75rem;">Top Genes for Proteinarium</label>
-                <input type="number" id="topGenesProteinarium" value="100" style="height: 7px; width: 200px;"/>
+                <input type="number" id="topGenesProteinarium" value="100" style="width: 200px;"/>
             </div>
             <button type="button" id="btnRunProteinarium">Run Proteinarium</button>
             <button type="button" id="btnShowDendrogram">Display Dendrogram</button>
@@ -972,7 +1245,7 @@
             <h2>Drug Repurposing</h2>
             <div style="display: flex; align-items: center; gap: 0.5rem;">
                 <label for="spnTopNHubGenes" style="font-size: 0.75rem; margin-bottom: 10px;">Top N Hub Genes</label>
-                <input type="number" id="spnTopNHubGenes" value="10" style="height: 7px; width: 50px; margin-bottom: 10px;"/>
+                <input type="number" id="spnTopNHubGenes" value="10" style="width: 100px; margin-bottom: 10px;"/>
                 <button id="btnTopNHubGenes" class="secondary" style="margin-bottom: 15px;">Find Hub Genes</button> 
                 <button id="btnSwitchDrugGroup" class="secondary" style="margin-bottom: 15px; display: none;">Switch Group</button>
             </div> 
@@ -998,7 +1271,7 @@
 
         </div>
 
-        <div id="tab4" class="tab-page">
+        <div id="tab4" class="tab-page" data-stage="Stage IV — Cell-Type Deconvolution">
             <h2>Deconvolution Analysis</h2>
             <div id="DeconvolutionAnalysisContainer" style="min-height: 200px;">
 
@@ -1044,19 +1317,19 @@
                 <div id="CARDSettings" style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px 16px; margin-top: 10px; align-items: center;">
                   <div>
                       <label for="spnMinCountGeneCARD" style="font-size: 0.75rem;">Min count per gene</label>
-                      <input type="number" id="spnMinCountGeneCARD" value="100" style="height: 7px; width: 200px;"/>
+                      <input type="number" id="spnMinCountGeneCARD" value="100" style="width: 200px;"/>
                   </div>
                   <div>
                       <label for="spnMinCountSpotCARD" style="font-size: 0.75rem;">Min count per spot</label>
-                      <input type="number" id="spnMinCountSpotCARD" value="5" style="height: 7px; width: 200px;"/>
+                      <input type="number" id="spnMinCountSpotCARD" value="5" style="width: 200px;"/>
                   </div>
                   <div>
                       <label for="spnMinMarkersCARD" style="font-size: 0.75rem;">Min markers per cell type</label>
-                      <input type="number" id="spnMinMarkersCARD" value="20" style="height: 7px; width: 200px;"/>
+                      <input type="number" id="spnMinMarkersCARD" value="20" style="width: 200px;"/>
                   </div>
                   <div>
                       <label for="spnTopKCARD" style="font-size: 0.75rem;">Top K genes for statistical testing</label>
-                      <input type="number" id="spnTopKCARD" value="50" style="height: 7px; width: 200px;"/>
+                      <input type="number" id="spnTopKCARD" value="50" style="width: 200px;"/>
                   </div>
               </div>
               
@@ -1108,7 +1381,7 @@
 
         </div>
 
-        <div id="tab5" class="tab-page">
+        <div id="tab5" class="tab-page" data-stage="Stage V — Cluster Composition">
           <h2>Cluster Cell-Type Composition</h2>
           <button id="btnComputeCellClusterComposition" class="load-data-btn" style="margin-top: 10px;">
             Run Cell-Type Composition by Cluster
@@ -1125,7 +1398,7 @@
           </div>
         </div>
 
-        <div id="tab6" class="tab-page">
+        <div id="tab6" class="tab-page" data-stage="Stage VI — Guided Exploration">
           <h2>Chat Exploration</h2>
 
           <p style="font-size:0.8rem; color:#666; margin:0 0 8px 0;">
@@ -1180,19 +1453,6 @@
 
       </div>
 
-      <!-- Vertical tab bar -->
-      <div class="vertical-tab-bar collapsed" id="verticalTabBar">
-        <button type="button" class="tab-menu-toggle" id="tabMenuToggle" aria-label="Toggle tab menu">Menu</button>
-        <div class="tab-list">
-          <button type="button" class="tab-button active" data-tab="tab1">Cluster<br>Selection</button>
-          <button type="button" class="tab-button" data-tab="tab2">ROI<br>Analysis</button>
-          <button type="button" class="tab-button" data-tab="tab3">PPI<br>Analysis</button>
-          <button type="button" class="tab-button" data-tab="tab4">Deconvolution<br>Analysis</button>
-          <button type="button" class="tab-button" data-tab="tab5">Cluster<br>Analysis</button>
-          <button type="button" class="tab-button" data-tab="tab6">Chat<br>Exploration</button>
-        </div>
-      </div>
-
     </div>
 
   </div>
@@ -1228,20 +1488,16 @@
   <!-- JavaScript -->
   <script>
 
-    // Tab switching
-    var tabBar = document.getElementById('verticalTabBar');
-    var tabMenuToggle = document.getElementById('tabMenuToggle');
-    var rightPanel = document.querySelector('.right-panel');
-
-    // Right panel tab switching
-    window.currentRightButton = document.querySelector('.tab-button.active');
+    // Right panel tab switching — driven by the left icon rail
+    window.currentRightButton = document.querySelector('.icon-rail-btn.active');
     window.currentRightPage = document.querySelector('.tab-page.active');
-    
-    var tabButtons = document.querySelectorAll('.tab-button');
-    for (var i = 0; i < tabButtons.length; i++) {
-      tabButtons[i].addEventListener('click', function() {
-        var tabId = this.getAttribute('data-tab');
+
+    var iconRailBtns = document.querySelectorAll('.icon-rail-btn');
+    for (var k = 0; k < iconRailBtns.length; k++) {
+      iconRailBtns[k].addEventListener('click', function() {
+        var tabId = this.getAttribute('data-rail-tab');
         var newPage = document.getElementById(tabId);
+        if (!newPage) return;
 
         window.currentRightButton.classList.remove('active');
         window.currentRightPage.classList.remove('active');
@@ -1274,20 +1530,6 @@
         window.currentLeftPage = newPage;
       });
     }
-
-    // Menu toggle
-    tabMenuToggle.addEventListener('click', function() {
-      tabBar.classList.toggle('collapsed');
-      rightPanel.classList.toggle('tab-bar-collapsed', tabBar.classList.contains('collapsed'));
-    });
-
-    // Click outside the tab bar: collapse the menu
-    document.addEventListener('click', function(e) {
-      if (!tabBar.contains(e.target) && !tabBar.classList.contains('collapsed')) {
-        tabBar.classList.add('collapsed');
-        rightPanel.classList.add('tab-bar-collapsed');
-      }
-    });
 
     function makeDraggable(item, handle) {
         var dragHandle = handle || item;
@@ -1352,7 +1594,7 @@
 
     window.tissueImageSize = {width: 0, height: 0};
 
-    // One-time setup for tissue display controls
+    // tissue display controls set up
     function setupTissueDisplayControls() {
       var chkShowTissue = document.getElementById("showTissueImage");
       var opacitySlider = document.getElementById("spotOpacitySlider");
@@ -1374,7 +1616,7 @@
       });
     }
 
-    // One-time setup for free-hand drawing selection
+    // free-hand drawing selection set up
     function setupFreeHandDrawingSelection() {
       var canvas = document.getElementById("freeHandCanvas");
       canvas.addEventListener("mousedown", function(e) {
@@ -4412,5 +4654,6 @@
     });
 
   </script>
+
 </body>
 </html>
