@@ -1667,6 +1667,9 @@
         showticklabels: false,
       };
 
+      var chkShowTissue = document.getElementById("showTissueImage");
+      var imageOpacity = (chkShowTissue && !chkShowTissue.checked) ? 0 : 1;
+
       base.images = [{
         source: imageUrl,
         xref: "x",
@@ -1677,7 +1680,7 @@
         sizey: imageHeight,
         sizing: "stretch",
         layer: "below",
-        opacity: 1
+        opacity: imageOpacity
       }];
 
     return base;

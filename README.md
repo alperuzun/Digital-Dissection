@@ -42,10 +42,10 @@ To stop the session and clean up temporary data, press `Ctrl+C` in the terminal 
 Digital Dissection takes standard 10X Visium outputs as input. Load your data on the default **Cluster Selection** tab in the following order:
 
 1. Histology image (High Resolution)
-2. Positions CSV and scale factors JSON
-3. Molecule Info H5 file (constructed from barcode, feature, matrix files)
+2. Tissue Positions List CSV and scale factors JSON
+3. Filtered Feature Barcode Matrix H5 file (constructed from barcode, feature, matrix files)
 
-These files can be found in the `spatial` folder provided by 10X Visium. Once all three are loaded, spots will appear overlaid on the tissue image. You can toggle the image or adjust spot opacity from this view.
+The histology image, positions csv, and scale factors json files can be found in the `spatial` subfolder, and the H5 file can be found in top level of the Space Ranger folder provided by 10X Visium. Once all three are loaded, spots will appear overlaid on the tissue image. You can toggle the image or adjust spot opacity from this view.
 
 ## QC filtering
 
