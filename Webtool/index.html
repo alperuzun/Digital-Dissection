@@ -2119,7 +2119,10 @@
 
     function toggleLegend() {
       var legendEl = document.getElementById("floatingLegend");
-      if (legendEl) legendEl.classList.toggle("collapsed");
+      if (!legendEl) return;
+      legendEl.classList.toggle("collapsed");
+      var btn = legendEl.querySelector(".legend-toggle");
+      if (btn) btn.innerHTML = legendEl.classList.contains("collapsed") ? "\u002B" : "\u2212";
     }
 
     // Updated functions for canvas size
