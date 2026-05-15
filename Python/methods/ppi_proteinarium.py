@@ -1,22 +1,20 @@
 from __future__ import annotations
 
-import json
 import os
 import subprocess
 import time
-from collections import Counter, defaultdict
+from collections import defaultdict
 from typing import Dict
 
 import numpy as np
-from flask import jsonify, request, send_file
+from flask import Response, jsonify, request, send_file
 
 from app_ctx import app
-from config import PROTEINARIUM_BASH, PROTEINARIUM_COMMANDLINE_DIR, WEBTOOL_JOB_DIR
+from config import WEBTOOL_JOB_DIR
 from state import norm_barcode, state
 
-
-Proteinarium_commandline_dir = PROTEINARIUM_COMMANDLINE_DIR
-Proteinarium_bash = PROTEINARIUM_BASH
+PROTEINARIUM_COMMANDLINE_DIR = os.environ.get("PROTEINARIUM_COMMANDLINE_DIR")
+PROTEINARIUM_BASH = os.path.join(PROTEINARIUM_COMMANDLINE_DIR, "proteinarium.sh") if PROTEINARIUM_COMMANDLINE_DIR else None
 proteinarium_jobs: Dict[str, dict] = {}
 
 xvfb_proc = None
@@ -130,7 +128,7 @@ def run_proteinarium():
     config_path = write_proteinarium_config(proteinarium_jobs[state.job_id])
     log_path = os.path.join(intermediate_dir, "proteinarium.log")
     logs = open(log_path, "w")
-    jar_path = os.path.join(Proteinarium_commandline_dir, "Proteinarium.jar")
+    jar_path = os.path.join(PROTEINARIUM_COMMANDLINE_DIR, "Proteinarium.jar")
 
     ensure_xvfb()
     env = os.environ.copy()
@@ -238,8 +236,14 @@ def proteinarium_graph_data():
 
 @app.route("/export_proteinarium_input", methods=["GET"])
 def export_proteinarium_input():
-    job = proteinarium_jobs.get(state.job_id)
+    job_id = request.args.get("job_id") or state.job_id
+    job = proteinarium_jobs.get(job_id)
     if not job or not os.path.exists(job["proteinarium_input"]):
         return jsonify({"error": "Run Proteinarium first"}), 404
-    return send_file(job["proteinarium_input"], as_attachment=True, download_name="proteinarium_input.txt")
-
+    with open(job["proteinarium_input"], "r") as f:
+        content = f.read()
+    return Response(
+        content,
+        mimetype="text/csv",
+        headers={"Content-Disposition": "attachment; filename=proteinarium_input.csv"},
+    )

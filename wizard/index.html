@@ -1,0 +1,1075 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Digital Dissection Setup</title>
+<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+<style>
+  :root {
+    --bg:        #CDD2D7;
+    --panel:     #FFFFFF;
+    --panelAlt:  #FFFFFF;
+    --card:      #FFFFFF;
+    --border:    #C6C1B4;
+    --borderHi:  #A7A294;
+    --frame:     #7E2A1F;
+    --ink:       #1A1A1A;
+    --muted:     #6B6862;
+    --faint:     #9A968E;
+    --hover:     #B89AB2;
+    --accent:    #7E2A1F;
+    --accentDark:#6a2218;
+    --accentSoft:rgba(126,42,31,0.10);
+    --accentRing:rgba(126,42,31,0.20);
+    --deepGray:  #3A332A;
+    --serif:     Georgia, "Times New Roman", serif;
+    --ui:        system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --mono:      ui-monospace, "SF Mono", Menlo, monospace;
+  }
+
+  html, body { margin: 0; padding: 0; height: 100%; background: var(--bg); font-family: var(--ui); color: var(--ink); }
+  *, *::before, *::after { box-sizing: border-box; }
+
+  body { padding: 16px; min-height: 100vh; position: relative; overflow: auto; background: var(--bg); }
+  body::before {
+    content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 0;
+    background-image:
+      radial-gradient(circle, rgba(0,0,0,0.13) 1.4px, transparent 1.8px),
+      radial-gradient(circle, rgba(0,0,0,0.13) 1.4px, transparent 1.8px),
+      radial-gradient(circle, rgba(0,0,0,0.04) 1px, transparent 1.4px),
+      radial-gradient(circle, rgba(0,0,0,0.04) 1px, transparent 1.4px);
+    background-size: 22px 38px, 22px 38px, 8px 14px, 8px 14px;
+    background-position: 0 0, 11px 19px, 0 0, 4px 7px;
+    mix-blend-mode: multiply;
+    opacity: 0.85;
+  }
+
+  .app-header {
+    position: relative; z-index: 2;
+    display: flex; align-items: baseline; justify-content: space-between;
+    padding: 14px 22px; margin-bottom: 12px;
+    background: var(--panel);
+    border: 1px solid rgba(60,60,65,0.16);
+    border-radius: 8px;
+    overflow: hidden;
+    box-shadow: inset 3px 0 0 var(--frame);
+  }
+  .app-header::before {
+    content: ""; position: absolute; left: 0; right: 0; top: 0;
+    height: 3px; background: var(--frame);
+    clip-path: polygon(0 0, 32% 0, 0 100%);
+    z-index: 2; pointer-events: none;
+  }
+  .app-header::after {
+    content: ""; position: absolute; left: 0; right: 0; bottom: 0;
+    height: 3px; background: var(--frame);
+    clip-path: polygon(0 0, 0 100%, 32% 100%);
+    z-index: 2; pointer-events: none;
+  }
+  .helix-bg {
+    position: absolute; inset: 0; z-index: 0;
+    width: 100%; height: 100%;
+    pointer-events: none; opacity: 0.65;
+    -webkit-mask-image: linear-gradient(90deg, transparent 0%, transparent 32%, black 56%, black 95%, transparent 100%);
+            mask-image: linear-gradient(90deg, transparent 0%, transparent 32%, black 56%, black 95%, transparent 100%);
+  }
+  .app-header > .brand,
+  .app-header > .header-spacer,
+  .app-header > .header-actions { position: relative; z-index: 1; }
+  .brand { display: flex; align-items: baseline; gap: 12px; }
+  .brand-mark { font-family: var(--serif); font-size: 22px; letter-spacing: -0.01em; color: var(--deepGray); }
+  .brand-sub  { font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.14em; color: var(--muted); }
+  .header-spacer { flex: 1; }
+  .header-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .btn { font-family: var(--ui); font-size: 12.5px; padding: 7px 12px; background: var(--panel); color: var(--ink);
+    border: 1px solid var(--borderHi); border-radius: 4px; cursor: pointer; }
+  .btn:hover { background: var(--hover); border-color: var(--muted); }
+  .btn-primary { background: var(--accent); color: #fff; border-color: var(--accent); font-weight: 600; }
+  .btn-primary:hover { background: var(--accentDark); border-color: var(--accentDark); }
+
+  .btn-build-pipeline {
+    background: #fff;
+    color: var(--ink);
+    border-color: var(--borderHi);
+    font-weight: 600;
+  }
+  .btn-build-pipeline:hover:not(:disabled) {
+    background: #fafafa;
+    border-color: var(--muted);
+  }
+  .btn-build-pipeline:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+
+  .btn-launch {
+    background: var(--accent);
+    color: #fff;
+    border-color: var(--accent);
+    font-weight: 600;
+  }
+  .btn-launch:hover:not(:disabled) {
+    background: var(--accentDark);
+    border-color: var(--accentDark);
+  }
+  .btn-launch:disabled,
+  .btn-launch[disabled] {
+    background: #C2CCD8;
+    color: #7C8696;
+    border-color: #B5C0CE;
+    cursor: not-allowed;
+    opacity: 0.75;
+  }
+
+  .check { width: 14px; height: 14px; border: 1px solid var(--borderHi); border-radius: 3px; background: #fff;
+    display: inline-grid; place-items: center; flex: none; }
+  .check.on { border-color: var(--accent); color: var(--accent); font-size: 10px; line-height: 1; }
+  .radio { width: 14px; height: 14px; border: 1px solid var(--borderHi); border-radius: 50%; background: #fff;
+    display: inline-grid; place-items: center; flex: none; }
+  .radio.on { border-color: var(--accent); }
+  .radio.on::after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+
+  /* Layout */
+  .shell {
+    position: relative; z-index: 1;
+    display: grid;
+    grid-template-columns: 320px minmax(0,1fr);
+    gap: 12px;
+    height: calc(100vh - 32px - 56px - 12px);
+    min-height: 640px;
+  }
+
+  /* Catalog shelf */
+  .shelf {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 8px;
+    display: flex; flex-direction: column; overflow: hidden;
+  }
+  .shelf-head {
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--border);
+    background: #E6E8EB;
+  }
+  .shelf-head h3 { margin: 0; font-family: var(--ui); font-weight: 600; font-size: 14px; letter-spacing: 0.02em; color: var(--deepGray); }
+  .shelf-head .h-sub { font-size: 11px; color: var(--muted); margin-top: 3px; }
+  .shelf-body { overflow-y: auto; flex: 1; }
+
+  .drawer { border-bottom: 1px solid var(--border); }
+  .drawer:last-child { border-bottom: 0; }
+  .drawer-head {
+    display: flex; align-items: center; gap: 10px;
+    padding: 12px 14px;
+    cursor: pointer;
+    background: var(--panel);
+    transition: background .12s;
+  }
+  .drawer-head:hover { background: #6F2630; color: #fff; }
+  .drawer-head:hover .num, .drawer-head:hover .name, .drawer-head:hover .caret { color: #fff; }
+  .drawer.open .drawer-head { border-bottom: 1px solid var(--border); }
+  .drawer .num { font-family: var(--ui); font-weight: 700; font-size: 14px; color: var(--deepGray); min-width: 22px; }
+  .drawer .name { flex: 1; font-family: var(--ui); font-weight: 500; font-size: 14px; color: var(--ink); }
+  .drawer .caret { color: var(--muted); font-family: var(--mono); transition: transform .15s; }
+  .drawer.open .caret { transform: rotate(90deg); }
+
+  .drawer-body {
+    display: none;
+    padding: 8px 12px 12px;
+    background: #fff;
+  }
+  .drawer.open .drawer-body { display: block; }
+  .drawer-blurb { font-size: 11px; color: var(--muted); margin: 4px 2px 10px; line-height: 1.4; }
+  .method {
+    display: grid; grid-template-columns: 16px 1fr; gap: 9px; align-items: start;
+    padding: 9px 10px; margin-bottom: 6px;
+    background: var(--panel);
+    border: 1px solid var(--border); border-radius: 5px;
+    cursor: pointer;
+  }
+  .method:last-child { margin-bottom: 0; }
+  .method:hover { background: #E6E8EB; }
+  .method.on { background: #fff; border-color: var(--accent); box-shadow: inset 3px 0 0 var(--accent); padding-left: 12px; }
+  .check.on { border-color: var(--accent); background: var(--accent); color: #fff; }
+  .method .title { font-size: 12px; font-weight: 600; }
+  .method .desc { font-size: 10.5px; color: var(--muted); line-height: 1.35; margin-top: 3px; }
+
+  /* Workflow canvas — fully transparent; only the footer has a panel fill */
+  .workbench {
+    position: relative;
+    border: none; border-radius: 0;
+    overflow: hidden;
+    display: flex; flex-direction: column;
+    background: transparent;
+  }
+  .wb-head {
+    position: relative; z-index: 1;
+    padding: 14px 6px 10px;
+    background: transparent;
+    border: none;
+  }
+  .wb-head h3 {
+    margin: 0;
+    font-family: var(--serif);
+    font-style: italic;
+    font-weight: 600;
+    font-size: 26px;
+    letter-spacing: -0.005em;
+    color: var(--accent);
+  }
+  .wb-canvas {
+    position: relative; z-index: 1;
+    flex: 1; padding: 18px 22px 32px;
+    display: flex; flex-direction: column; align-items: center; gap: 0;
+    overflow: auto;
+    background: transparent;
+    border: none;
+  }
+  .wb-empty {
+    width: 100%; flex: 1;
+    display: flex; align-items: center; justify-content: center; flex-direction: column;
+    color: var(--muted); font-family: var(--ui); font-size: 13px;
+    text-align: center;
+  }
+  .wb-empty small { font-family: var(--ui); font-size: 11px; margin-top: 4px; letter-spacing: 0.04em; color: var(--faint); }
+
+  .block {
+    flex: 0 0 auto;
+    width: 280px;
+    background: #fff;
+    border: 1.5px solid var(--accent);
+    border-radius: 8px;
+    box-shadow: 0 2px 0 rgba(126,42,31,0.12), 0 6px 20px rgba(60,40,30,0.18);
+    margin-bottom: 30px;
+    position: relative;
+  }
+  .block::after {
+    content: "";
+    position: absolute; left: 50%; bottom: -22px; width: 2px; height: 16px;
+    background: var(--accent);
+    transform: translateX(-50%);
+  }
+  .block::before {
+    content: "";
+    position: absolute; left: 50%; bottom: -28px; width: 0; height: 0;
+    border-top: 8px solid var(--accent);
+    border-left: 5px solid transparent;
+    border-right: 5px solid transparent;
+    transform: translateX(-50%);
+  }
+  .block.last { margin-bottom: 0; }
+  .block.last::after, .block.last::before { display: none; }
+  .block-head {
+    padding: 8px 12px;
+    background: var(--panelAlt);
+    border-bottom: 1px solid var(--border);
+    border-radius: 6px 6px 0 0;
+    display: flex; align-items: center; gap: 10px;
+  }
+  .block-head .num {
+    font-family: var(--ui); font-weight: 700; font-size: 14px;
+    color: var(--deepGray); min-width: 16px;
+  }
+  .block-head .name {
+    font-family: var(--ui); font-weight: 500; font-size: 13.5px; color: var(--ink);
+  }
+  .block-body { padding: 8px 10px 10px; }
+  .block-method {
+    display: grid; grid-template-columns: 1fr auto; gap: 8px;
+    padding: 7px 10px;
+    margin-bottom: 6px;
+    background: var(--panel);
+    border: 1px solid var(--border); border-radius: 4px;
+    font-size: 12px;
+    align-items: center;
+  }
+  .block-method:last-child { margin-bottom: 0; }
+  .block-method b { font-weight: 500; }
+  .block-method .x {
+    width: 16px; height: 16px;
+    background: var(--accent);
+    border: 1px solid var(--accent);
+    border-radius: 3px;
+    display: inline-grid; place-items: center;
+    color: #fff; font-family: var(--ui); font-size: 11px; line-height: 1;
+    cursor: pointer;
+    transition: background .12s, border-color .12s;
+  }
+  .block-method .x:hover {
+    background: var(--accentDark);
+    border-color: var(--accentDark);
+  }
+
+  .wb-foot {
+    position: relative; z-index: 1;
+    border: 1px solid var(--border);
+    background: var(--panelAlt);
+    border-radius: 8px;
+    padding: 12px 16px;
+    display: flex; gap: 16px; align-items: center;
+  }
+  .wb-foot .stat { display: flex; flex-direction: column; gap: 2px; }
+  .wb-foot .stat span { font-size: 9.5px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+  .wb-foot .stat b { font-family: "Times New Roman", Georgia, serif; font-size: 16px; font-weight: 500; color: var(--ink); }
+  .wb-foot .spacer { flex: 1; }
+  .hidden { display: none; }
+  .start-panel {
+    position: relative; z-index: 1;
+    max-width: 720px;
+    margin: 80px auto 0;
+    padding: 22px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+  }
+  .start-panel h2 { margin: 0 0 8px; font-family: var(--ui); font-weight: 600; color: var(--deepGray); }
+  .start-panel p { color: var(--muted); font-size: 12px; line-height: 1.45; }
+  .start-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
+  .docs-overlay {
+    position: fixed; inset: 0; z-index: 20;
+    display: none; padding: 24px;
+    background: rgba(26,26,26,0.45);
+  }
+  .docs-overlay.open { display: block; }
+  .docs-modal {
+    height: 100%;
+    display: grid;
+    grid-template-columns: 260px 1fr;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow: hidden;
+  }
+  .docs-toc {
+    padding: 14px;
+    overflow-y: auto;
+    background: var(--panelAlt);
+    border-right: 1px solid var(--border);
+  }
+  .docs-toc a {
+    display: block;
+    padding: 4px 6px;
+    color: var(--ink);
+    text-decoration: none;
+    font-size: 12px;
+    border-radius: 4px;
+  }
+  .docs-toc a:hover,
+  .docs-toc a.active { background: var(--hover); }
+  .docs-toc .level-2 { padding-left: 18px; }
+  .docs-toc .level-3 { padding-left: 32px; }
+  .docs-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+  .docs-head {
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between;
+    background: var(--panel);
+  }
+  .docs-content {
+    flex: 1;
+    min-height: 0;
+    padding: 18px 24px 32px;
+    overflow-y: auto;
+    background: #fff;
+    line-height: 1.55;
+  }
+  .docs-content h1,
+  .docs-content h2,
+  .docs-content h3 { scroll-margin-top: 14px; }
+</style>
+</head>
+<body>
+
+<header class="app-header">
+  <svg class="helix-bg" viewBox="0 0 1200 80" preserveAspectRatio="none">
+    <path d="M0,40 Q75,5 150,40 T300,40 T450,40 T600,40 T750,40 T900,40 T1050,40 T1200,40"
+          stroke="#7E2A1F" stroke-width="2" fill="none"/>
+    <path d="M0,40 Q75,75 150,40 T300,40 T450,40 T600,40 T750,40 T900,40 T1050,40 T1200,40"
+          stroke="#C8855A" stroke-width="2" fill="none"/>
+    <g stroke="#7E2A1F" stroke-width="1.2" opacity="0.45">
+      <line x1="38"   y1="22" x2="38"   y2="58"/>
+      <line x1="113"  y1="22" x2="113"  y2="58"/>
+      <line x1="188"  y1="22" x2="188"  y2="58"/>
+      <line x1="263"  y1="22" x2="263"  y2="58"/>
+      <line x1="338"  y1="22" x2="338"  y2="58"/>
+      <line x1="413"  y1="22" x2="413"  y2="58"/>
+      <line x1="488"  y1="22" x2="488"  y2="58"/>
+      <line x1="563"  y1="22" x2="563"  y2="58"/>
+      <line x1="638"  y1="22" x2="638"  y2="58"/>
+      <line x1="713"  y1="22" x2="713"  y2="58"/>
+      <line x1="788"  y1="22" x2="788"  y2="58"/>
+      <line x1="863"  y1="22" x2="863"  y2="58"/>
+      <line x1="938"  y1="22" x2="938"  y2="58"/>
+      <line x1="1013" y1="22" x2="1013" y2="58"/>
+      <line x1="1088" y1="22" x2="1088" y2="58"/>
+      <line x1="1163" y1="22" x2="1163" y2="58"/>
+    </g>
+  </svg>
+  <div class="brand">
+    <span class="brand-mark">Digital Dissection</span>
+    <span class="brand-sub">Pipeline Builder | Version 0.2.0</span>
+  </div>
+  <div class="header-spacer"></div>
+  <div class="header-actions">
+    <button type="button" class="btn" id="viewDocsBtn">View Documentation</button>
+    <button type="button" class="btn btn-primary" id="exitToolBtn">Exit Tool</button>
+  </div>
+</header>
+
+<div id="docsOverlay" class="docs-overlay">
+  <div class="docs-modal">
+    <aside class="docs-toc" id="docsToc"></aside>
+    <section class="docs-main">
+      <div class="docs-head">
+        <strong>Documentation</strong>
+        <button type="button" class="btn" id="closeDocsBtn">&times;</button>
+      </div>
+      <div class="docs-content" id="docsContent">Loading documentation...</div>
+    </section>
+  </div>
+</div>
+
+<div id="startPanel" class="start-panel">
+  <h2>Setup</h2>
+  <p id="startMessage">Checking for an existing build...</p>
+  <div class="start-actions" id="startActions"></div>
+  <input type="file" id="configFileInput" accept=".json" style="display:none;" />
+  <div id="importStatus" style="font-size: 11px; color: var(--muted); margin-top: 12px;"></div>
+</div>
+
+<div class="shell hidden" id="builderShell">
+  <aside class="shelf">
+    <div class="shelf-head">
+      <h3>Analysis Methods</h3>
+      <div class="h-sub">Select the downstream tasks to include in this Docker build.</div>
+    </div>
+    <div class="shelf-body" id="shelf"></div>
+  </aside>
+
+  <section class="workbench">
+    <div class="wb-head"><h3>Workflow</h3></div>
+    <div class="wb-canvas" id="canvas"></div>
+    <div class="wb-foot">
+      <div class="stat"><span>Image</span><b id="s-image">- GB</b></div>
+      <div class="stat"><span>Cache</span><b id="s-cache">- GB</b></div>
+      <div class="stat"><span>RAM</span><b id="s-mem">- GB</b></div>
+      <div class="stat"><span>Build</span><b id="s-time">- min</b></div>
+      <div class="spacer"></div>
+      <button class="btn btn-build-pipeline" id="generateBtn">Build Pipeline</button>
+      <button class="btn btn-launch" id="launchBtn" disabled>Launch Analysis</button>
+      <div id="buildStatus" style="font-size: 11px; color: var(--muted); max-width: 260px;"></div>
+    </div>
+  </section>
+</div>
+
+<script>
+  var TASKS = [];
+  var DRAWER_OPEN = {};
+  var estimateTimer = null;
+  var currentUpload = null;
+  var buildStartedAt = null;
+  var buildTimer = null;
+  var docsLoaded = false;
+  var docsHeadings = [];
+
+  function getTask(id) {
+    for (var i = 0; i < TASKS.length; i++) {
+      if (TASKS[i].id === id) return TASKS[i];
+    }
+    return null;
+  }
+
+  function enforceRequirements() {
+    for (var i = 0; i < TASKS.length; i++) {
+      if (!TASKS[i].selected || !TASKS[i].requires) continue;
+      for (var j = 0; j < TASKS[i].requires.length; j++) {
+        var required = getTask(TASKS[i].requires[j]);
+        if (required) required.selected = true;
+      }
+    }
+  }
+
+  function selectedMethodIds() {
+    var ids = [];
+    for (var i = 0; i < TASKS.length; i++) {
+      if (TASKS[i].selected) ids.push(TASKS[i].id);
+    }
+    return ids;
+  }
+
+  function postJson(path, payload) {
+    return fetch(path, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(payload)
+    }).then(function(response) {
+      return response.json().then(function(data) {
+        if (!response.ok) throw new Error(data.error || 'Request failed');
+        return data;
+      });
+    });
+  }
+
+  function makeSlug(text, used) {
+    var slug = text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    if (!slug) slug = 'section';
+    var base = slug;
+    var n = 2;
+    while (used[slug]) {
+      slug = base + '-' + n;
+      n += 1;
+    }
+    used[slug] = true;
+    return slug;
+  }
+
+  function buildDocsToc() {
+    var content = document.getElementById('docsContent');
+    var toc = document.getElementById('docsToc');
+    var headings = content.querySelectorAll('h1, h2, h3');
+    var used = {};
+    docsHeadings = [];
+    toc.innerHTML = '<div style="font-family: var(--serif); font-style: italic; margin-bottom: 8px;">Contents</div>';
+
+    headings.forEach(function(heading) {
+      var level = parseInt(heading.tagName.substring(1), 10);
+      var slug = makeSlug(heading.textContent, used);
+      heading.id = slug;
+      docsHeadings.push(heading);
+
+      var link = document.createElement('a');
+      link.href = '#' + slug;
+      link.className = 'level-' + level;
+      link.textContent = heading.textContent;
+      link.onclick = function(e) {
+        e.preventDefault();
+        var content = document.getElementById('docsContent');
+        content.scrollTo({top: heading.offsetTop - 12, behavior: 'smooth'});
+      };
+      toc.appendChild(link);
+    });
+  }
+
+  function updateDocsActiveLink() {
+    var content = document.getElementById('docsContent');
+    var active = docsHeadings[0];
+    for (var i = 0; i < docsHeadings.length; i++) {
+      if (docsHeadings[i].offsetTop <= content.scrollTop + 24) active = docsHeadings[i];
+    }
+    document.querySelectorAll('#docsToc a').forEach(function(link) {
+      link.classList.toggle('active', active && link.getAttribute('href') === '#' + active.id);
+    });
+  }
+
+  function loadDocs() {
+    if (docsLoaded) return;
+    fetch('/README.md').then(function(response) {
+      if (!response.ok) throw new Error('README.md could not be loaded.');
+      return response.text();
+    }).then(function(markdown) {
+      var content = document.getElementById('docsContent');
+      content.innerHTML = window.marked ? marked.parse(markdown) : '<pre>' + markdown + '</pre>';
+      buildDocsToc();
+      updateDocsActiveLink();
+      docsLoaded = true;
+    }).catch(function(err) {
+      document.getElementById('docsContent').textContent = err.message;
+    });
+  }
+
+  function openDocs() {
+    document.getElementById('docsOverlay').classList.add('open');
+    loadDocs();
+  }
+
+  function closeDocs() {
+    document.getElementById('docsOverlay').classList.remove('open');
+  }
+
+  function openBuilder() {
+    document.getElementById('startPanel').classList.add('hidden');
+    document.getElementById('builderShell').classList.remove('hidden');
+    if (!TASKS.length) loadCatalog();
+  }
+
+  function showWebtoolButton(message) {
+    document.getElementById('importStatus').innerHTML =
+      escapeHtml(message) + ' <a href="http://localhost:8080">Open webtool</a>';
+  }
+
+  function formatElapsed(ms) {
+    var totalSeconds = Math.floor(ms / 1000);
+    var minutes = Math.floor(totalSeconds / 60);
+    var seconds = totalSeconds % 60;
+    return minutes + 'm ' + seconds + 's';
+  }
+
+  function startBuildTimer(statusEl) {
+    buildStartedAt = Date.now();
+    if (buildTimer) clearInterval(buildTimer);
+    buildTimer = setInterval(function() {
+      statusEl.textContent = 'Building... ' + formatElapsed(Date.now() - buildStartedAt);
+    }, 1000);
+  }
+
+  function stopBuildTimer() {
+    if (buildTimer) clearInterval(buildTimer);
+    buildTimer = null;
+  }
+
+  function pollBuildStatus(statusEl, buildBtn, launchBtn, doneAction) {
+    fetch('/build-status').then(function(response) {
+      return response.json();
+    }).then(function(state) {
+      if (state.phase === 'building') {
+        setTimeout(function() { pollBuildStatus(statusEl, buildBtn, launchBtn, doneAction); }, 2000);
+        return;
+      }
+      stopBuildTimer();
+      if (state.phase === 'done') {
+        if (doneAction) {
+          doneAction();
+        } else {
+          statusEl.textContent = 'Build complete — click Launch Analysis.';
+          launchBtn.disabled = false;
+        }
+      } else if (state.phase === 'error') {
+        statusEl.textContent = state.error || 'Build failed.';
+        buildBtn.disabled = false;
+      }
+    }).catch(function(err) {
+      stopBuildTimer();
+      statusEl.textContent = err.message;
+      buildBtn.disabled = false;
+    });
+  }
+
+  function showStartScreen(status) {
+    var actions = document.getElementById('startActions');
+    actions.innerHTML = '';
+    document.getElementById('startMessage').textContent = status.has_existing_build
+      ? 'An existing configured build was detected.'
+      : 'No existing build was detected.';
+
+    if (status.has_existing_build) {
+      var launchBtn = document.createElement('button');
+      launchBtn.className = 'btn btn-primary';
+      launchBtn.textContent = 'Launch existing pipeline';
+      launchBtn.onclick = function() {
+        launchBtn.disabled = true;
+        document.getElementById('importStatus').textContent = 'Launching...';
+        postJson('/launch', {}).then(function() {
+          window.location.href = 'http://localhost:8080';
+        }).catch(function(err) {
+          document.getElementById('importStatus').textContent = err.message;
+          launchBtn.disabled = false;
+        });
+      };
+      actions.appendChild(launchBtn);
+    }
+
+    var buildBtn = document.createElement('button');
+    buildBtn.className = status.has_existing_build ? 'btn' : 'btn btn-primary';
+    buildBtn.textContent = 'Build new pipeline';
+    buildBtn.onclick = openBuilder;
+    actions.appendChild(buildBtn);
+
+    var uploadBtn = document.createElement('button');
+    uploadBtn.className = 'btn';
+    uploadBtn.textContent = 'Upload a config';
+    uploadBtn.onclick = function() { document.getElementById('configFileInput').click(); };
+    actions.appendChild(uploadBtn);
+  }
+
+  function checkBuildStatus() {
+    fetch('/status').then(function(response) {
+      return response.json();
+    }).then(showStartScreen).catch(function() {
+      showStartScreen({has_existing_build: false, current_config: null});
+    });
+  }
+
+  function applyAliases(config, aliases) {
+    for (var oldId in aliases) {
+      var newId = aliases[oldId];
+      for (var i = 0; i < config.selected_methods.length; i++) {
+        if (config.selected_methods[i] === oldId) config.selected_methods[i] = newId;
+      }
+      if (config.parameters && config.parameters[oldId]) {
+        config.parameters[newId] = config.parameters[oldId];
+        delete config.parameters[oldId];
+      }
+    }
+  }
+
+  function checkUploadedConfig(config) {
+    currentUpload = config;
+    document.getElementById('importStatus').textContent = 'Reading configuration...';
+    postJson('/import', {config: config}).then(function(data) {
+      if (data.status === 'incompatible') {
+        var msg = 'Missing methods: ' + data.missing.join(', ');
+        if (data.available_aliases && Object.keys(data.available_aliases).length) {
+          if (confirm(msg + '\n\nAuto-map available aliases?')) {
+            applyAliases(currentUpload, data.available_aliases);
+            checkUploadedConfig(currentUpload);
+          }
+        } else {
+          alert(msg);
+          document.getElementById('importStatus').textContent = msg;
+        }
+        return;
+      }
+
+      if (data.catalog_warning) {
+        alert('This config was exported under a different catalog version. Continuing with the current catalog.');
+      }
+      if (data.hash_warning) {
+        alert('The config hash does not match the selected methods. Continuing, but rebuild detection may differ.');
+      }
+
+      if (data.requires_rebuild) {
+        var diff = data.diff || {};
+        var est = data.estimate || {};
+        var lines = [
+          'Adding methods: ' + (diff.methods_added || []).join(', '),
+          'Removing methods: ' + (diff.methods_removed || []).join(', '),
+          'Parameter changes: ' + (diff.parameters_changed || []).join(', '),
+          'Estimated build: ~' + (est.build_time || '?') + ' min, ' + (est.image || '?') + ' GB image'
+        ];
+        if (!confirm(lines.join('\n') + '\n\nContinue and rebuild?')) {
+          document.getElementById('importStatus').textContent = 'Import cancelled.';
+          return;
+        }
+      }
+
+      applyConfig(currentUpload);
+    }).catch(function(err) {
+      document.getElementById('importStatus').textContent = err.message;
+    });
+  }
+
+  function applyConfig(config) {
+    document.getElementById('importStatus').textContent = 'Applying configuration...';
+    postJson('/apply', {config: config, confirmed: true}).then(function(data) {
+      if (data.rebuilt) {
+        var statusEl = document.getElementById('importStatus');
+        startBuildTimer(statusEl);
+        pollBuildStatus(statusEl, {disabled: false}, {disabled: true}, function() {
+          statusEl.innerHTML = 'Build complete. <button type="button" class="btn btn-launch" id="importLaunchBtn">Launch Analysis</button>';
+          document.getElementById('importLaunchBtn').onclick = function() {
+            postJson('/launch', {}).then(function() {
+              window.location.href = 'http://localhost:8080';
+            }).catch(function(err) {
+              statusEl.textContent = err.message;
+            });
+          };
+        });
+      } else {
+        showWebtoolButton('Parameters imported.');
+      }
+    }).catch(function(err) {
+      document.getElementById('importStatus').textContent = err.message;
+    });
+  }
+
+  function taskTitle(task) {
+    if (task === 'ppi') return 'PPI Network';
+    if (task === 'deconvolution') return 'Deconvolution';
+    if (task === 'clustering') return 'Clustering';
+    if (task === 'chat') return 'Chat';
+    return task;
+  }
+
+  function escapeHtml(value) {
+    return String(value || '').replace(/[&<>"']/g, function(match) {
+      return {
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#39;'
+      }[match];
+    });
+  }
+
+  function methodName(method) {
+    if (method.id === 'cluster_seurat') return 'Seurat';
+    if (method.id === 'cluster_banksy') return 'BANKSY';
+    if (method.id === 'ppi_proteinarium') return 'Proteinarium';
+    if (method.id === 'deconv_card') return 'CARD';
+    if (method.id === 'chat_openai') return 'OpenAI Chat';
+    return method.label;
+  }
+
+  function selectedByDefault(method) {
+    return method.selected_by_default === true;
+  }
+
+  function loadCatalog() {
+    return fetch('/catalog').then(function(response) {
+      if (!response.ok) throw new Error('catalog ' + response.status);
+      return response.json();
+    }).then(function(catalog) {
+      TASKS = [];
+      for (var i = 0; i < catalog.methods.length; i++) {
+        var method = catalog.methods[i];
+        TASKS.push({
+          id: method.id,
+          taskKey: method.task,
+          title: taskTitle(method.task),
+          method: methodName(method),
+          description: method.description || method.label,
+          selected: selectedByDefault(method),
+          requires: method.requires || []
+        });
+      }
+      enforceRequirements();
+      render();
+    });
+  }
+
+  function groupedTasks(tasks) {
+    var groups = [];
+    var byKey = {};
+    for (var i = 0; i < tasks.length; i++) {
+      var task = tasks[i];
+      var key = task.taskKey || task.title;
+      if (!byKey[key]) {
+        byKey[key] = {
+          key: key,
+          title: task.title,
+          methods: []
+        };
+        groups.push(byKey[key]);
+      }
+      byKey[key].methods.push(task);
+    }
+    return groups;
+  }
+
+  function renderShelf() {
+    var shelf = document.getElementById('shelf');
+    shelf.innerHTML = '';
+
+    var groups = groupedTasks(TASKS);
+    for (var i = 0; i < groups.length; i++) {
+      var group = groups[i];
+      var drawer = document.createElement('div');
+      var openClass = DRAWER_OPEN[group.key] === false ? '' : ' open';
+      var methodHtml = '';
+
+      for (var j = 0; j < group.methods.length; j++) {
+        var task = group.methods[j];
+        var selectedClass = task.selected ? ' on' : '';
+        var mark = task.selected ? '✓' : '';
+        methodHtml +=
+          '<div class="method' + selectedClass + '" data-id="' + escapeHtml(task.id) + '">' +
+            '<span class="check' + selectedClass + '">' + mark + '</span>' +
+            '<div>' +
+              '<div class="title">' + escapeHtml(task.method) + '</div>' +
+              '<div class="desc">' + escapeHtml(task.description) + '</div>' +
+            '</div>' +
+          '</div>';
+      }
+
+      drawer.className = 'drawer' + openClass;
+      drawer.innerHTML =
+        '<div class="drawer-head">' +
+          '<span class="num">' + (i + 1) + '</span>' +
+          '<span class="name">' + escapeHtml(group.title) + '</span>' +
+          '<span class="caret">&gt;</span>' +
+        '</div>' +
+        '<div class="drawer-body">' +
+          '<div class="drawer-blurb">Select one or more methods for this category.</div>' +
+          methodHtml +
+        '</div>';
+
+      drawer.querySelector('.drawer-head').addEventListener('click', (function(g) {
+        return function() {
+          DRAWER_OPEN[g.key] = DRAWER_OPEN[g.key] === false ? true : false;
+          renderShelf();
+        };
+      })(group));
+
+      drawer.querySelectorAll('.method').forEach(function(methodEl) {
+        methodEl.addEventListener('click', function(e) {
+          e.stopPropagation();
+          var task = getTask(this.dataset.id);
+          if (task) {
+            task.selected = !task.selected;
+            enforceRequirements();
+            render();
+          }
+        });
+      });
+
+      shelf.appendChild(drawer);
+    }
+  }
+
+  function renderWorkflow() {
+    var canvas = document.getElementById('canvas');
+    canvas.innerHTML = '';
+    var selected = TASKS.filter(function(task) { return task.selected; });
+
+    if (selected.length === 0) {
+      canvas.innerHTML = '<div class="wb-empty"><small>Select methods from the left.</small></div>';
+      return;
+    }
+
+    var groups = groupedTasks(selected);
+    for (var i = 0; i < groups.length; i++) {
+      var group = groups[i];
+      var block = document.createElement('div');
+      var methodHtml = '';
+
+      for (var j = 0; j < group.methods.length; j++) {
+        var task = group.methods[j];
+        methodHtml +=
+          '<div class="block-method">' +
+            '<b>' + escapeHtml(task.method) + '</b>' +
+            '<span class="x" data-id="' + escapeHtml(task.id) + '" title="remove">✓</span>' +
+          '</div>';
+      }
+
+      block.className = 'block' + (i === groups.length - 1 ? ' last' : '');
+      block.innerHTML =
+        '<div class="block-head">' +
+          '<span class="num">' + (i + 1) + '</span>' +
+          '<span class="name">' + escapeHtml(group.title) + '</span>' +
+        '</div>' +
+        '<div class="block-body">' +
+          methodHtml +
+        '</div>';
+
+      block.querySelectorAll('.x').forEach(function(removeEl) {
+        removeEl.addEventListener('click', function(e) {
+          e.stopPropagation();
+          var task = getTask(e.target.dataset.id);
+          if (task) task.selected = false;
+          enforceRequirements();
+          render();
+        });
+      });
+
+      canvas.appendChild(block);
+    }
+  }
+
+  function renderEstimate() {
+    if (estimateTimer) clearTimeout(estimateTimer);
+    estimateTimer = setTimeout(function() {
+      postJson('/estimate', {selected_methods: selectedMethodIds()}).then(function(data) {
+        var est = data.estimate;
+        syncSelectedMethods(data.selected_methods);
+        document.getElementById('s-image').textContent = Number(est.image).toFixed(2) + ' GB';
+        document.getElementById('s-cache').textContent = Number(est.build_cache).toFixed(2) + ' GB';
+        document.getElementById('s-mem').textContent = Number(est.memory).toFixed(2) + ' GB';
+        document.getElementById('s-time').textContent = '~' + est.build_time + ' minutes';
+      }).catch(function(err) {
+        document.getElementById('buildStatus').textContent = err.message;
+      });
+    }, 100);
+  }
+
+  function syncSelectedMethods(ids) {
+    for (var i = 0; i < TASKS.length; i++) {
+      if (ids.indexOf(TASKS[i].id) >= 0 && !TASKS[i].selected) {
+        TASKS[i].selected = true;
+        renderShelf();
+        renderWorkflow();
+      }
+    }
+  }
+
+  function startBuild() {
+    var button = document.getElementById('generateBtn');
+    var launchBtn = document.getElementById('launchBtn');
+    var status = document.getElementById('buildStatus');
+    button.disabled = true;
+    launchBtn.disabled = true;
+    status.textContent = 'Starting build...';
+
+    postJson('/build', {selected_methods: selectedMethodIds()}).then(function() {
+      startBuildTimer(status);
+      pollBuildStatus(status, button, launchBtn);
+    }).catch(function(err) {
+      status.textContent = err.message;
+      button.disabled = false;
+    });
+  }
+
+  function launchAnalysis() {
+    var button = document.getElementById('launchBtn');
+    var status = document.getElementById('buildStatus');
+    button.disabled = true;
+    status.textContent = 'Launching...';
+    postJson('/launch', {}).then(function() {
+      window.location.href = 'http://localhost:8080';
+    }).catch(function(err) {
+      status.textContent = err.message;
+      button.disabled = false;
+    });
+  }
+
+  function exitTool() {
+    if (!confirm('Exit and tear down containers? Session data will be erased.')) return;
+    fetch('/shutdown', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({})
+    }).then(function() {
+      document.body.innerHTML = '<div style="max-width: 720px; margin: 80px auto; padding: 24px; font-family: Arial, sans-serif; background: #fff; border: 1px solid #d6d0c4; border-radius: 8px; color: #1a1a1a;"><h1 style="margin-top:0;">Shutting down.</h1><p>You can close this tab.</p></div>';
+    }).catch(function() {
+      document.body.innerHTML = '<div style="max-width: 720px; margin: 80px auto; padding: 24px; font-family: Arial, sans-serif; background: #fff; border: 1px solid #d6d0c4; border-radius: 8px; color: #1a1a1a;"><h1 style="margin-top:0;">Shutting down.</h1><p>You can close this tab.</p></div>';
+    });
+  }
+
+  function render() {
+    renderShelf();
+    renderWorkflow();
+    renderEstimate();
+  }
+
+  document.getElementById('generateBtn').addEventListener('click', startBuild);
+  document.getElementById('launchBtn').addEventListener('click', launchAnalysis);
+  document.getElementById('viewDocsBtn').addEventListener('click', openDocs);
+  document.getElementById('exitToolBtn').addEventListener('click', exitTool);
+  document.getElementById('closeDocsBtn').addEventListener('click', closeDocs);
+  document.getElementById('docsContent').addEventListener('scroll', updateDocsActiveLink);
+  document.getElementById('docsOverlay').addEventListener('click', function(e) {
+    if (e.target === this) closeDocs();
+  });
+  document.addEventListener('keydown', function(e) {
+    if (e.key === 'Escape') closeDocs();
+  });
+  document.getElementById('configFileInput').addEventListener('change', function() {
+    if (!this.files || !this.files.length) return;
+    var reader = new FileReader();
+    reader.onload = function() {
+      try {
+        checkUploadedConfig(JSON.parse(reader.result));
+      } catch (err) {
+        alert('Malformed JSON config file.');
+      }
+    };
+    reader.readAsText(this.files[0]);
+  });
+  (function() {
+    try {
+      var params = new URLSearchParams(location.search);
+      var bg = params.get('bg');
+      if (bg) document.body.style.background = bg;
+      if (params.get('builder') === '1') {
+        setTimeout(openBuilder, 0);
+        return;
+      }
+    } catch (e) {}
+    checkBuildStatus();
+  })();
+</script>
+</body>
+</html>

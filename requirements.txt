@@ -5,9 +5,9 @@ pandas==2.2.3
 opencv-python-headless==4.10.0.84
 h5py==3.12.1
 scipy==1.14.1
+requests==2.32.3
+matplotlib==3.9.2
 libpysal==4.12.1
 esda==2.6.0
 scikit-bio==0.6.2
 openai==1.82.0
-requests==2.32.3
-matplotlib==3.9.2

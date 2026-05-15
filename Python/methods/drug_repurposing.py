@@ -1,16 +1,15 @@
 from __future__ import annotations
 
 import json
+import os
 from collections import Counter
 
 from flask import jsonify, request
 
 from app_ctx import app
-from config import DRUG_DATABASE_PATH
-from routes_proteinarium import parse_graph_data, proteinarium_jobs
+from methods.ppi_proteinarium import parse_graph_data, proteinarium_jobs
 
-
-drug_database_path = DRUG_DATABASE_PATH
+DRUG_DATABASE_PATH = os.environ.get("DRUG_DATABASE_PATH")
 
 
 @app.route("/hub_genes", methods=["GET"])
@@ -43,7 +42,7 @@ def find_hub_genes():
 @app.route("/drug_lookup", methods=["GET"])
 def drug_lookup():
     gene = request.args.get("gene").strip()
-    with open(drug_database_path, "r") as f:
+    with open(DRUG_DATABASE_PATH, "r") as f:
         drug_database = json.load(f)
 
     drug_profile = drug_database.get(gene)
@@ -51,4 +50,3 @@ def drug_lookup():
         return jsonify({"gene": gene, "drug_count": len(drug_profile), "drugs": drug_profile})
     else:
         return jsonify({"gene": gene, "drug_count": 0, "drugs": []})
-

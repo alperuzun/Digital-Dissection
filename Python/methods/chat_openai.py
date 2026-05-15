@@ -102,6 +102,16 @@ def build_chat_context(cell_ids: List[str], hide_labels: bool = False) -> Dict:
     return context
 
 
+@app.route("/chat_api_key", methods=["POST"])
+def chat_api_key():
+    data = request.get_json(silent=True) or {}
+    api_key = data.get("api_key", "").strip()
+    if not api_key:
+        return jsonify({"error": "No API key provided."}), 400
+    os.environ["OPENAI_API_KEY"] = api_key
+    return jsonify({"status": "ok"})
+
+
 @app.route("/chat", methods=["POST"])
 def chat():
     data = request.get_json(silent=True)
@@ -121,7 +131,11 @@ def chat():
     if "error" in context:
         return jsonify({"response": context["error"]})
 
-    client = OpenAI(api_key=os.environ.get("OPENAI_API_KEY"))
+    api_key = os.environ.get("OPENAI_API_KEY")
+    if not api_key:
+        return jsonify({"error": "OpenAI API key is not set."}), 400
+
+    client = OpenAI(api_key=api_key)
 
     messages = [{"role": "system", "content": CHAT_SYSTEM_PROMPT}, {"role": "system", "content": f"Spot context: {json.dumps(context, default=str)}"}]
 
@@ -137,4 +151,3 @@ def chat():
     except Exception as e:
         print(f"OpenAI API Error: {e}")
         return jsonify({"error": f"AI service error: {str(e)}"}), 500
-

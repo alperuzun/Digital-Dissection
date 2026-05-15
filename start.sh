@@ -1,13 +1,8 @@
 #!/bin/bash
 # start.sh — Launch Digital Dissection
 
-REBUILD=false
-
 for arg in "$@"; do
-    case "$arg" in
-        --rebuild) REBUILD=true ;;
-        *)         export DATA_DIR="$arg" ;;
-    esac
+    export DATA_DIR="$arg"
 done
 
 if [ -z "$DATA_DIR" ]; then
@@ -20,7 +15,10 @@ fi
 cleanup() {
     echo ""
     echo "Shutting down containers..."
-    docker-compose down
+    docker compose down
+    if [ -n "$WIZARD_PID" ] && kill -0 "$WIZARD_PID" 2>/dev/null; then
+        kill "$WIZARD_PID" 2>/dev/null || true
+    fi
     if [ -d "${DATA_DIR}/jobs" ]; then
         rm -rf "${DATA_DIR}/jobs"
         echo "Cleaned up data."
@@ -34,12 +32,15 @@ trap cleanup EXIT
 
 echo ""
 echo "Digital Dissection"
-echo "Press Ctrl+C to finish session. Session data will be erased."
+echo "Press Ctrl+C or click Exit Tool to finish session."
+echo "Open http://127.0.0.1:7000 in your browser."
 echo ""
 
-if [ "$REBUILD" = true ]; then
-    echo "Forcing rebuild..."
-    docker-compose up --build
-else
-    docker-compose up
+python wizard/server.py &
+WIZARD_PID=$!
+
+if command -v open >/dev/null 2>&1; then
+    open "http://127.0.0.1:7000" >/dev/null 2>&1 || true
 fi
+
+wait $WIZARD_PID

@@ -1,4 +1,20 @@
-
+# Logs
+*.log
 build.log
 Docker/build.log
-*.log
+
+# OS
+.DS_Store
+
+# Python
+__pycache__/
+*.py[cod]
+
+# Local config files
+.dd-config.json
+Webtool/config.json
+Webtool/config/
+
+# Local secrets
+.env
+.env.*

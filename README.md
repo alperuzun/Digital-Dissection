@@ -6,7 +6,7 @@ Digital Dissection is a browser tool for analyzing Visium spatial transcriptomic
 
 Digital Dissection runs inside Docker. You will need [Docker Desktop](https://www.docker.com/products/docker-desktop/) installed on your system before launching the tool. No other local dependencies are required.
 
-The Docker images take up approximately **2.46 GB** on disk, plus around **7.2 GB** of build cache. To clear the build cache, run (note: this will clear all Docker build cache on your system, not just Digital Dissection's):
+The Docker images take up approximately **2.46 GB** on disk, plus around **7.2 GB** of build cache. The setup wizard shows a live estimate of image size, build cache, RAM, and build time as you select methods. To clear the build cache, run (note: this will clear all Docker build cache on your system, not just Digital Dissection's):
 
 ```bash
 docker builder prune -a
@@ -20,7 +20,7 @@ export OPENAI_API_KEY="sk-..."
 
 ```
 
-The tool will launch without an API key. However, the chat Exploration feature will be inaccessible. To enable chat, you will need to relaunch the tool from the terminal with an API key.
+The tool will launch without an API key. However, the Chat Exploration feature will be inaccessible. To enable chat, you will need to relaunch the tool from the terminal with an API key.
 
 ## Launching the tool
 
@@ -31,11 +31,15 @@ From the `Digital-Dissection` folder, run the start script:
 
 ```
 
-Then open [localhost:8080](http://localhost:8080) in a browser.
+This opens the **Pipeline Builder** wizard at [127.0.0.1:7000](http://127.0.0.1:7000) in your browser. From the setup screen you have three options:
 
-> **Note:** The initial build takes approximately 35 minutes to complete. Once the images are built, subsequent launches start in under a minute.
+- **Launch existing pipeline** — appears when a previously built configuration is detected, and skips straight to the web tool.
+- **Build new pipeline** — opens the builder. Select the downstream analysis methods you want included (Clustering, Deconvolution, PPI Network, Chat), review the estimated image size, RAM, and build time in the footer, then click **Build Pipeline**. Once the build finishes, click **Launch Analysis** to open the web tool.
+- **Upload a config** — load a `.dd-config.json` exported from a previous session. If the saved methods match the current catalog, you launch directly; otherwise the wizard offers to rebuild with the saved selection.
 
-To stop the session and clean up temporary data, press `Ctrl+C` in the terminal running the script.
+Launching opens the web tool at [localhost:8080](http://localhost:8080).
+
+To stop the session and clean up temporary data, click **Exit Tool** in the web tool header, or press `Ctrl+C` in the terminal running the script.
 
 ## Data
 
@@ -60,14 +64,10 @@ You can adjust these thresholds and preview how many barcodes are kept before ap
 
 ## Clustering
 
-Clustering is configured just below the data loading panel on the **Cluster Selection** tab.
+Clustering is configured just below the data loading panel on the **Cluster Selection** tab. The available methods depend on what you included at build time:
 
-Pick one of the supported methods, set your resolution and sketch size, and run it:
-
-- Louvain
-- Leiden
-- SLM
-- Louvain Multilevel
+- **Seurat sketch clustering** — choose between Louvain, Leiden, SLM, or Louvain Multilevel, set your resolution and sketch size, and run it.
+- **BANKSY spatial clustering** — neighborhood-augmented clustering for spatial domains.
 
 Clusters will color the tissue plot and produce a draggable legend.
 

@@ -7,49 +7,47 @@ import numpy as np
 import pandas as pd
 import requests
 from esda.moran import Moran
-from libpysal.weights import KNN
 from flask import jsonify, request, send_file
+from libpysal.weights import KNN
 from scipy.io import mmwrite
 from scipy.sparse import csc_matrix
 from skbio.stats.composition import alr, clr, ilr, multi_replace
 
 from app_ctx import app
-from config import (
-    # CellMarker2.0
-    MARKER_LIST_PATH_CELLMARKER2_LUNG,
-    MARKER_LIST_PATH_CELLMARKER2_LIVER,
-    MARKER_LIST_PATH_CELLMARKER2_BREAST,
-    MARKER_LIST_PATH_CELLMARKER2_PROSTATE,
-    MARKER_LIST_PATH_CELLMARKER2_BLADDER,
-    # Cell Taxonomy
-    MARKER_LIST_PATH_CELLTAXONOMY_LUNG,
-    MARKER_LIST_PATH_CELLTAXONOMY_LIVER,
-    MARKER_LIST_PATH_CELLTAXONOMY_BREAST,
-    MARKER_LIST_PATH_CELLTAXONOMY_PROSTATE,
-    MARKER_LIST_PATH_CELLTAXONOMY_BLADDER,
-    # GSEA c8
-    MARKER_LIST_PATH_GSEA_C8_LUNG,
-    MARKER_LIST_PATH_GSEA_C8_LIVER,
-    R_URL,
-    WEBTOOL_JOB_DIR,
-)
+from config import R_URL, WEBTOOL_JOB_DIR
 from state import norm_barcode, state
+
+MARKER_LIST_PATH_CELLMARKER2_BLADDER = os.environ.get("MARKER_LIST_PATH_CELLMARKER2_BLADDER")
+MARKER_LIST_PATH_CELLMARKER2_BREAST = os.environ.get("MARKER_LIST_PATH_CELLMARKER2_BREAST")
+MARKER_LIST_PATH_CELLMARKER2_LIVER = os.environ.get("MARKER_LIST_PATH_CELLMARKER2_LIVER")
+MARKER_LIST_PATH_CELLMARKER2_LUNG = os.environ.get("MARKER_LIST_PATH_CELLMARKER2_LUNG")
+MARKER_LIST_PATH_CELLMARKER2_PROSTATE = os.environ.get("MARKER_LIST_PATH_CELLMARKER2_PROSTATE")
+
+MARKER_LIST_PATH_CELLTAXONOMY_BLADDER = os.environ.get("MARKER_LIST_PATH_CELLTAXONOMY_BLADDER")
+MARKER_LIST_PATH_CELLTAXONOMY_BREAST = os.environ.get("MARKER_LIST_PATH_CELLTAXONOMY_BREAST")
+MARKER_LIST_PATH_CELLTAXONOMY_LIVER = os.environ.get("MARKER_LIST_PATH_CELLTAXONOMY_LIVER")
+MARKER_LIST_PATH_CELLTAXONOMY_LUNG = os.environ.get("MARKER_LIST_PATH_CELLTAXONOMY_LUNG")
+MARKER_LIST_PATH_CELLTAXONOMY_PROSTATE = os.environ.get("MARKER_LIST_PATH_CELLTAXONOMY_PROSTATE")
+
+MARKER_LIST_PATH_GSEA_C8_LIVER = os.environ.get("MARKER_LIST_PATH_GSEA_C8_LIVER")
+MARKER_LIST_PATH_GSEA_C8_LUNG  = os.environ.get("MARKER_LIST_PATH_GSEA_C8_LUNG")
+
+REFERENCE_DIRECTORY = os.environ.get("REFERENCE_DIRECTORY", "")
+REFERENCE_COUNT_FILE = os.environ.get("REFERENCE_COUNT_FILE", "RNA_rawcounts_matrix.rds")
+REFERENCE_METADATA_FILE = os.environ.get("REFERENCE_METADATA_FILE", "metadata.csv")
 
 
 MARKER_LIST_PATHS = {
-    # CellMarker2.0
     ("CellMarker2", "Lung"): MARKER_LIST_PATH_CELLMARKER2_LUNG,
     ("CellMarker2", "Liver"): MARKER_LIST_PATH_CELLMARKER2_LIVER,
     ("CellMarker2", "Breast"): MARKER_LIST_PATH_CELLMARKER2_BREAST,
     ("CellMarker2", "Prostate"): MARKER_LIST_PATH_CELLMARKER2_PROSTATE,
     ("CellMarker2", "Bladder"): MARKER_LIST_PATH_CELLMARKER2_BLADDER,
-    # Cell Taxonomy
     ("CellTaxonomy", "Lung"): MARKER_LIST_PATH_CELLTAXONOMY_LUNG,
     ("CellTaxonomy", "Liver"): MARKER_LIST_PATH_CELLTAXONOMY_LIVER,
     ("CellTaxonomy", "Breast"): MARKER_LIST_PATH_CELLTAXONOMY_BREAST,
     ("CellTaxonomy", "Prostate"): MARKER_LIST_PATH_CELLTAXONOMY_PROSTATE,
     ("CellTaxonomy", "Bladder"): MARKER_LIST_PATH_CELLTAXONOMY_BLADDER,
-    # GSEA c8
     ("GSEA", "Lung"): MARKER_LIST_PATH_GSEA_C8_LUNG,
     ("GSEA", "Liver"): MARKER_LIST_PATH_GSEA_C8_LIVER,
 }
@@ -94,7 +92,6 @@ def run_CARD():
     min_count_spot = float(data.get("min_count_spot"))
     min_markers = int(data.get("min_markers", 3))
     topK = int(data.get("topK", 50))
-
 
     annotationMethod = data.get("annotationMethod")
     tissueType = data.get("tissueType")
@@ -158,13 +155,14 @@ def run_CARD():
         return jsonify(data), r.status_code
     return jsonify(data)
 
+
 @app.route("/download_latent_genes", methods=["GET"])
 def download_latent_genes():
     path = getattr(state, "gene_expression_csv", None)
     if not path or not os.path.exists(path):
         return jsonify({"error": "No gene expression data available"}), 404
-    return send_file(path, mimetype="text/csv", as_attachment=True,
-                     download_name="latent_component_genes.csv")
+    return send_file(path, mimetype="text/csv", as_attachment=True, download_name="latent_component_genes.csv")
+
 
 @app.route("/CODA_transform", methods=["POST"])
 def CODA_transform():
@@ -214,13 +212,16 @@ def CODA_correlation():
         moran_result = Moran(values, spatial_weights, permutations=999)
         morans[cell_type] = {
             "I": float(moran_result.I),
-            "p_value": float(moran_result.p_sim)
+            "p_value": float(moran_result.p_sim),
         }
 
-    return jsonify({"spearman_corr_matrix": spearman_corr_matrix.values.tolist(), 
-        "cell_types": cell_types, 
-        "morans_i": morans
-    })
+    return jsonify(
+        {
+            "spearman_corr_matrix": spearman_corr_matrix.values.tolist(),
+            "cell_types": cell_types,
+            "morans_i": morans,
+        }
+    )
 
 
 @app.route("/compute_cell_cluster_composition", methods=["POST"])
@@ -254,4 +255,3 @@ def compute_cell_cluster_composition():
     spot_dominant = theta_cleaned.idxmax(axis=1).to_dict()
 
     return jsonify({"status": "success", "composition": composition, "spot_dominant_type": spot_dominant, "cell_types": cell_types})
-

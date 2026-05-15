@@ -1,0 +1,385 @@
+schema_version: 1
+
+project:
+  name: Digital Dissection
+  catalog_version: 0.2.0
+  estimate_units:
+    image: gb
+    build_cache: gb
+    memory: gb
+    build: minutes
+  estimate_notes:
+    - Final image size is estimated as base plus selected method image values.
+    - Build time is estimated as base plus selected method build time values.
+
+base:
+  label: Core web tool
+  description: Upload Visium data, render tissue/spots, apply QC, draw ROIs, and compute expression summaries.
+  image: 0.85
+  build_cache: 2.4
+  memory: 4
+  build_time: 8
+  python:
+    version: "3.12"
+    always_copy:
+      - app_ctx.py
+      - config.py
+      - state.py
+      - core_helpers.py
+      - core_io.py
+      - core_roi.py
+      - core_expression.py
+      - routes_basic.py
+      - routes_qc.py
+      - routes_expression.py
+      - main.py
+    packages:
+      - flask==3.1.1
+      - flask-cors==5.0.1
+      - numpy==1.26.4
+      - pandas==2.2.3
+      - opencv-python-headless==4.10.0.84
+      - h5py==3.12.1
+      - scipy==1.14.1
+      - requests==2.32.3
+      - matplotlib==3.9.2
+    build_apt:
+      - gcc
+      - g++
+      - binutils
+      - libhdf5-dev
+      - libgl1
+      - libglib2.0-0
+      - libharfbuzz0b
+      - libfontconfig1
+      - libfreetype6
+      - shared-mime-info
+    runtime_apt:
+      - libhdf5-310
+      - libhdf5-hl-310
+      - libgl1
+      - libglib2.0-0
+      - libgomp1
+      - libharfbuzz0b
+      - libfontconfig1
+      - libfreetype6
+      - shared-mime-info
+  r:
+    version: "4.4.1"
+    cran_snapshot: https://packagemanager.posit.co/cran/2024-10-01
+    files:
+      - R/base.R
+    packages_cran:
+      - plumber
+      - jsonlite
+      - hdf5r
+      - Matrix
+      - remotes
+      - BiocManager
+    build_apt:
+      - build-essential
+      - patch
+      - git
+      - cmake
+      - pkg-config
+      - libcurl4-openssl-dev
+      - libssl-dev
+      - libxml2-dev
+      - libhdf5-dev
+      - zlib1g-dev
+    runtime_apt:
+      - libcurl4
+      - libssl3
+      - libxml2
+      - libhdf5-103
+      - libhdf5-hl-100
+      - zlib1g
+  compose:
+    services:
+      - python-api
+      - r-api
+      - frontend
+    environment:
+      python-api:
+        R_URL: http://r-api:8000
+        WEBTOOL_JOB_DIR: /data/jobs
+    volumes:
+      python-api:
+        - ./data:/data
+      r-api:
+        - ./data:/data
+  ui:
+    enabled_tabs:
+      - tab1
+      - tab2
+      - tab5
+
+methods:
+  - id: cluster_seurat
+    task: clustering
+    label: Seurat sketch clustering
+    description: Runs the current Seurat sketch workflow with Louvain, Leiden, SLM, and Louvain multilevel options.
+    code:
+      python:
+        - Python/methods/cluster_seurat.py
+      r:
+        - R/methods/cluster_seurat.R
+    routes:
+      python:
+        - method: POST
+          path: /run_cluster
+      r:
+        - method: POST
+          path: /cluster
+    deps:
+      python: []
+      r_cran:
+        - SeuratObject
+        - Seurat
+      r_bioc:
+        - Biobase
+        - SummarizedExperiment
+        - SingleCellExperiment
+      apt_build_r:
+        - libfontconfig1-dev
+        - libfreetype6-dev
+        - libpng-dev
+        - libtiff5-dev
+        - libglpk-dev
+        - libfribidi-dev
+        - libharfbuzz-dev
+        - libgsl-dev
+        - libsodium-dev
+        - libgdal-dev
+        - libgeos-dev
+        - libproj-dev
+        - libudunits2-dev
+      apt_runtime_r:
+        - libfontconfig1
+        - libfreetype6
+        - libpng16-16
+        - libtiff5
+        - libglpk40
+        - libfribidi0
+        - libharfbuzz0b
+        - libgsl27
+        - libsodium23
+        - libgomp1
+        - libgdal30
+        - libgeos-c1v5
+        - libproj22
+        - libudunits2-0
+    ui:
+      enabled_tabs:
+        - tab1
+      clustering_options:
+        - value: "1"
+          label: Louvain
+        - value: "2"
+          label: Louvain (multilevel)
+        - value: "3"
+          label: SLM - Smart Local Moving
+        - value: "4"
+          label: Leiden
+    estimates:
+      image: 0.95
+      build_cache: 3.2
+      memory: 8
+      build_time: 22
+
+  - id: cluster_banksy
+    task: clustering
+    label: BANKSY spatial clustering
+    description: Runs BANKSY neighborhood-augmented spatial clustering for spatial domains and cell-typing comparisons.
+    code:
+      python:
+        - Python/methods/cluster_banksy.py
+      r:
+        - R/methods/cluster_banksy.R
+    routes:
+      python:
+        - method: POST
+          path: /run_cluster_banksy
+      r:
+        - method: POST
+          path: /cluster_banksy
+    deps:
+      python: []
+      r_cran:
+        - leidenAlg
+        - mclust
+        - magick
+      r_bioc:
+        - Banksy
+        - SummarizedExperiment
+        - SingleCellExperiment
+      apt_build_r:
+        - libmagick++-dev
+      apt_runtime_r:
+        - libmagick++-6.q16-8
+    ui:
+      enabled_tabs:
+        - tab1
+    estimates:
+      image: 0.55
+      build_cache: 1.8
+      memory: 8
+      build_time: 12
+
+  - id: deconv_card
+    task: deconvolution
+    label: CARD reference-free deconvolution
+    requires:
+      - cluster_seurat
+    code:
+      python:
+        - Python/methods/deconv_card.py
+      r:
+        - R/methods/deconv_card.R
+    routes:
+      python:
+        - method: POST
+          path: /upload_reference
+        - method: POST
+          path: /run_CARD
+        - method: GET
+          path: /download_latent_genes
+        - method: POST
+          path: /CODA_transform
+        - method: POST
+          path: /CODA_correlation
+        - method: POST
+          path: /compute_cell_cluster_composition
+      r:
+        - method: POST
+          path: /run_CARD
+    deps:
+      python:
+        - libpysal==4.12.1
+        - esda==2.6.0
+        - scikit-bio==0.6.2
+      r_cran:
+        - NMF
+      r_github:
+        - repo: YingMa0107/CARD
+          ref: 2d64b91abb5cdd0c7f576b1c5d4727c84e7c93a0
+          package: CARD
+    compose:
+      environment:
+        python-api:
+          MARKER_LIST_PATH_CELLMARKER2: /opt/markers/CellMarker2.0/Cell_MarkerDB_markerList.RData
+          MARKER_LIST_PATH_CELLMARKER2_LUNG: /opt/markers/CellMarker2.0/Cell_MarkerDB_markerList_lung.RData
+          MARKER_LIST_PATH_CELLMARKER2_LIVER: /opt/markers/CellMarker2.0/Cell_MarkerDB_markerList_liver.RData
+          MARKER_LIST_PATH_CELLMARKER2_BREAST: /opt/markers/CellMarker2.0/Cell_MarkerDB_markerList_breast.RData
+          MARKER_LIST_PATH_CELLMARKER2_PROSTATE: /opt/markers/CellMarker2.0/Cell_MarkerDB_markerList_prostate.RData
+          MARKER_LIST_PATH_CELLMARKER2_BLADDER: /opt/markers/CellMarker2.0/Cell_MarkerDB_markerList_bladder.RData
+          MARKER_LIST_PATH_CELLTAXONOMY: /opt/markers/CellTaxonomy/CellTaxonomy_markerList.RData
+          MARKER_LIST_PATH_CELLTAXONOMY_LUNG: /opt/markers/CellTaxonomy/CellTaxonomy_markerList_lung.RData
+          MARKER_LIST_PATH_CELLTAXONOMY_LIVER: /opt/markers/CellTaxonomy/CellTaxonomy_markerList_liver.RData
+          MARKER_LIST_PATH_CELLTAXONOMY_BREAST: /opt/markers/CellTaxonomy/CellTaxonomy_markerList_breast.RData
+          MARKER_LIST_PATH_CELLTAXONOMY_PROSTATE: /opt/markers/CellTaxonomy/CellTaxonomy_markerList_prostate.RData
+          MARKER_LIST_PATH_CELLTAXONOMY_BLADDER: /opt/markers/CellTaxonomy/CellTaxonomy_markerList_bladder.RData
+          MARKER_LIST_PATH_GSEA_C8: /opt/markers/GSEAc8/GSEA_c8_markerList.RData
+          MARKER_LIST_PATH_GSEA_C8_LUNG: /opt/markers/GSEAc8/GSEA_c8_tissue_markerList_lung.RData
+          MARKER_LIST_PATH_GSEA_C8_LIVER: /opt/markers/GSEAc8/GSEA_c8_tissue_markerList_liver.RData
+      volumes:
+        python-api:
+          - ./GeneMarkerData:/opt/markers:ro
+        r-api:
+          - ./GeneMarkerData:/opt/markers:ro
+    ui:
+      enabled_tabs:
+        - tab4
+        - tab5
+      deconvolution_options:
+        - value: CARD
+          label: CARD
+    estimates:
+      image: 0.35
+      build_cache: 1.2
+      memory: 6
+      build_time: 8
+
+  - id: ppi_proteinarium
+    task: ppi
+    label: Proteinarium PPI and drug repurposing
+    code:
+      python:
+        - Python/methods/ppi_proteinarium.py
+        - Python/methods/drug_repurposing.py
+      r: []
+    routes:
+      python:
+        - method: POST
+          path: /run_proteinarium
+        - method: GET
+          path: /dendrogram_image
+        - method: POST
+          path: /proteinarium/command
+        - method: GET
+          path: /proteinarium/graph_data
+        - method: GET
+          path: /export_proteinarium_input
+        - method: GET
+          path: /hub_genes
+        - method: GET
+          path: /drug_lookup
+      r: []
+    deps:
+      python: []
+      apt_build_python:
+        - default-jre
+        - xvfb
+        - xauth
+      apt_runtime_python:
+        - default-jre
+        - xvfb
+        - xauth
+    compose:
+      environment:
+        python-api:
+          PROTEINARIUM_COMMANDLINE_DIR: /opt/proteinarium
+          PROTEINARIUM_BASH: /opt/proteinarium/proteinarium.sh
+          DRUG_DATABASE_PATH: /opt/drugs/drug_database.json
+      volumes:
+        python-api:
+          - ./Proteinarium_commandline:/opt/proteinarium:ro
+          - ./bioPortal_drugDatabase:/opt/drugs:ro
+    ui:
+      enabled_tabs:
+        - tab3
+    estimates:
+      image: 0.28
+      build_cache: 0.6
+      memory: 4
+      build_time: 4
+
+  - id: chat_openai
+    task: chat
+    label: OpenAI chat exploration
+    code:
+      python:
+        - Python/methods/chat_openai.py
+      r: []
+    routes:
+      python:
+        - method: POST
+          path: /chat_api_key
+        - method: POST
+          path: /chat
+      r: []
+    deps:
+      python:
+        - openai==1.82.0
+    compose:
+      environment:
+        python-api:
+          OPENAI_API_KEY: ${OPENAI_API_KEY}
+    ui:
+      enabled_tabs:
+        - tab6
+    estimates:
+      image: 0.03
+      build_cache: 0.08
+      memory: 1
+      build_time: 1

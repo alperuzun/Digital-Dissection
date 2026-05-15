@@ -19,6 +19,7 @@ def cluster():
     method = data.get("clusterMethod", 1)
     resolution = data.get("resolution", 0.5)
     ncells = data.get("ncells", 50000)
+    seed = data.get("seed", 42)
 
     state.job_id = f"job_{int(time.time())}"
     job_dir = os.path.join(WEBTOOL_JOB_DIR, state.job_id)
@@ -34,9 +35,10 @@ def cluster():
             "h5_path": state.h5_path,
             "coords_path": coords_path,
             "read_barcodes": state.barcode_list,
-            "method": method,
+            "cluster_method": method,
             "resolution": resolution,
             "ncells": ncells,
+            "seed": seed,
             "job_id": state.job_id,
         }
     else:
@@ -59,9 +61,10 @@ def cluster():
             "genes_path": genes_path,
             "barcodes_path": barcodes_path,
             "coords_path": coords_path,
-            "method": method,
+            "cluster_method": method,
             "resolution": resolution,
             "ncells": ncells,
+            "seed": seed,
             "job_id": state.job_id,
         }
 
@@ -75,4 +78,3 @@ def cluster():
     state.barcode_to_cluster = {norm_barcode(barcode): str(cluster) for barcode, cluster in zip(spots["barcode"], spots["cluster"])}
 
     return jsonify(response)
-

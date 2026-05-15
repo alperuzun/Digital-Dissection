@@ -6,6 +6,7 @@ from typing import List, Optional, Tuple
 import h5py
 import numpy as np
 import pandas as pd
+from scipy.io import mmread
 from scipy.sparse import csc_matrix
 
 
@@ -42,6 +43,41 @@ def read_h5(path: str) -> Tuple[np.ndarray, List[str], List[str]]:
             gene_matrix[int(gene_index), int(barcode_index)] += int(count)
 
         return gene_matrix, gene_names, barcodes
+
+
+def convert_10x_matrix_to_h5(matrix_path: str, features_path: str, barcodes_path: str, output_path: str) -> None:
+    mat = mmread(matrix_path).tocsc()
+    features_df = pd.read_csv(features_path, sep="\t", header=None, dtype=str)
+    barcodes_df = pd.read_csv(barcodes_path, sep="\t", header=None, dtype=str)
+
+    if features_df.shape[1] < 2:
+        raise ValueError("features.tsv.gz must contain at least feature id and feature name columns.")
+    if features_df.shape[0] != mat.shape[0]:
+        raise ValueError("Feature count does not match matrix rows.")
+    if barcodes_df.shape[0] != mat.shape[1]:
+        raise ValueError("Barcode count does not match matrix columns.")
+
+    string_dtype = h5py.string_dtype(encoding="utf-8")
+    feature_types = features_df[2] if features_df.shape[1] >= 3 else pd.Series(["Gene Expression"] * features_df.shape[0])
+
+    with h5py.File(output_path, "w") as f:
+        f.attrs["chemistry_description"] = "custom"
+        f.attrs["filetype"] = "matrix"
+        f.attrs["format"] = "HDF5"
+        f.attrs["library_ids"] = np.array(["library"], dtype=string_dtype)
+        f.attrs["version"] = np.int32(2)
+
+        matrix_group = f.create_group("matrix")
+        matrix_group.create_dataset("data", data=mat.data)
+        matrix_group.create_dataset("indices", data=mat.indices)
+        matrix_group.create_dataset("indptr", data=mat.indptr)
+        matrix_group.create_dataset("shape", data=np.array(mat.shape, dtype=np.int64))
+        matrix_group.create_dataset("barcodes", data=np.array(barcodes_df[0], dtype=string_dtype))
+
+        features_group = matrix_group.create_group("features")
+        features_group.create_dataset("id", data=np.array(features_df[0], dtype=string_dtype))
+        features_group.create_dataset("name", data=np.array(features_df[1], dtype=string_dtype))
+        features_group.create_dataset("feature_type", data=np.array(feature_types, dtype=string_dtype))
 
 
 

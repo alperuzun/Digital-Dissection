@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import io
 import os
+import tempfile
 
 import cv2
 import numpy as np
@@ -9,7 +10,7 @@ from flask import jsonify, request, send_file
 
 from app_ctx import app
 from core_helpers import count_barcode_overlap, is_10x_h5, save_to_temp_file
-from core_io import parse_positions_csv, read_h5
+from core_io import convert_10x_matrix_to_h5, parse_positions_csv, read_h5
 from core_roi import extract_region_from_polygon
 from state import norm_barcode, state
 
@@ -115,6 +116,51 @@ def upload_h5():
     except Exception as e:
         os.unlink(h5_tmp_path)
         return jsonify({"error": str(e)}), 400
+
+
+@app.route("/convert_10x_to_h5", methods=["POST"])
+def convert_10x_to_h5():
+    required_files = {
+        "matrix_mtx": ".mtx.gz",
+        "features_tsv": ".tsv.gz",
+        "barcodes_tsv": ".tsv.gz",
+    }
+    missing = [field for field in required_files if field not in request.files]
+    if missing:
+        return jsonify({"error": "Missing required file(s): " + ", ".join(missing)}), 400
+
+    tmp_paths = []
+    output_path = None
+
+    try:
+        matrix_path = save_to_temp_file(request.files["matrix_mtx"], suffix=required_files["matrix_mtx"])
+        features_path = save_to_temp_file(request.files["features_tsv"], suffix=required_files["features_tsv"])
+        barcodes_path = save_to_temp_file(request.files["barcodes_tsv"], suffix=required_files["barcodes_tsv"])
+        tmp_paths.extend([matrix_path, features_path, barcodes_path])
+
+        output_tmp = tempfile.NamedTemporaryFile(delete=False, suffix=".h5", dir=os.path.dirname(matrix_path))
+        output_path = output_tmp.name
+        output_tmp.close()
+
+        convert_10x_matrix_to_h5(matrix_path, features_path, barcodes_path, output_path)
+
+        with open(output_path, "rb") as output_file:
+            h5_bytes = output_file.read()
+
+        return send_file(
+            io.BytesIO(h5_bytes),
+            mimetype="application/x-hdf5",
+            as_attachment=True,
+            download_name="filtered_feature_bc_matrix.h5",
+        )
+    except Exception as e:
+        return jsonify({"error": str(e)}), 400
+    finally:
+        for tmp_path in tmp_paths:
+            if os.path.exists(tmp_path):
+                os.unlink(tmp_path)
+        if output_path and os.path.exists(output_path):
+            os.unlink(output_path)
 
 
 @app.route("/upload_roi", methods=["POST"])

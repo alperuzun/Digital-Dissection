@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <title>Prototype Processor</title>
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
 
   <style>
     /* Web fonts */
@@ -59,7 +60,7 @@
       position: relative;
       z-index: 100;
       display: grid;
-      grid-template-columns: 1fr;
+      grid-template-columns: 1fr auto;
       align-items: center;
       gap: 1rem;
       padding: 0.6rem 1rem;
@@ -76,7 +77,7 @@
     }
     .app-header .brand-mark {
       font-family: Georgia, "Times New Roman", serif;
-      font-style: italic;
+      font-style: normal;
       font-size: 22px;
       letter-spacing: -0.01em;
       color: #1A1A1A;
@@ -87,6 +88,85 @@
       text-transform: uppercase;
       letter-spacing: 0.14em;
       color: #6B6862;
+    }
+    .app-header .header-actions {
+      display: flex;
+      gap: 0.5rem;
+      justify-content: flex-end;
+      align-items: center;
+    }
+
+    .docs-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 1200;
+      display: none;
+      background: rgba(26, 26, 26, 0.45);
+      padding: 1.5rem;
+    }
+    .docs-overlay.is-open {
+      display: block;
+    }
+    .docs-modal {
+      height: 100%;
+      background: #FAF8F4;
+      border: 1px solid #D9D3C7;
+      border-radius: 8px;
+      display: grid;
+      grid-template-columns: 280px 1fr;
+      overflow: hidden;
+    }
+    .docs-sidebar {
+      border-right: 1px solid #D9D3C7;
+      background: #F4F1EB;
+      overflow-y: auto;
+      padding: 1rem;
+    }
+    .docs-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0.75rem 1rem;
+      border-bottom: 1px solid #D9D3C7;
+      background: #FAF8F4;
+    }
+    .docs-title {
+      font-family: Georgia, "Times New Roman", serif;
+      font-style: italic;
+      font-size: 18px;
+    }
+    .docs-content-wrap {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      min-height: 0;
+    }
+    .docs-content {
+      flex: 1;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 1.25rem 1.5rem 2rem;
+      line-height: 1.55;
+      background: #fff;
+    }
+    .docs-toc a {
+      display: block;
+      color: #1A1A1A;
+      text-decoration: none;
+      font-size: 12px;
+      padding: 0.25rem 0.3rem;
+      border-radius: 4px;
+    }
+    .docs-toc a:hover,
+    .docs-toc a.active {
+      background: #ECE7DD;
+    }
+    .docs-toc .level-2 { padding-left: 1rem; }
+    .docs-toc .level-3 { padding-left: 2rem; }
+    .docs-content h1,
+    .docs-content h2,
+    .docs-content h3 {
+      scroll-margin-top: 1rem;
     }
 
     .main-container {
@@ -523,6 +603,27 @@
       background: #ECE7DD;
       border-color: #6B6862;
     }
+    .load-data-btn:disabled {
+      color: #9A968E;
+      background: #F1EEE8;
+      border-color: #D9D3C7;
+      cursor: not-allowed;
+    }
+    .load-data-btn:disabled:hover {
+      background: #F1EEE8;
+      border-color: #D9D3C7;
+    }
+
+    .load-data-btn.exit-tool-btn {
+      background: #7E2A1F;
+      color: #fff;
+      border-color: #7E2A1F;
+      font-weight: 600;
+    }
+    .load-data-btn.exit-tool-btn:hover {
+      background: #6a2218;
+      border-color: #6a2218;
+    }
 
     /* Viz Column */
     .viz-column {
@@ -550,7 +651,7 @@
       letter-spacing: 0;
     }
 
-    /* File Processing */
+    /* File Upload */
     .step-grid {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
@@ -582,6 +683,12 @@
       font-size: 10px;
       color: #6B6862;
       font-family: ui-monospace, "SF Mono", Menlo, monospace;
+    }
+    .step-hint {
+      margin-top: 0.35rem;
+      font-size: 10px;
+      line-height: 1.3;
+      color: #8A857C;
     }
 
     /* Actions  */
@@ -880,6 +987,7 @@
 
 <!-- Global State Variables -->
 <script>
+  window.ddConfig = null;
   // PPI network state variables
   window.currentJobID = null;
   window.clusterGraphData = [];
@@ -901,9 +1009,17 @@
   window.clusterMethod = null;
   window.ncells = null;
   window.resolution = null;
+  window.seed = 42;
   window.spatial_aware_clustering = false;
   window.clusterSpots = null;
   window.seuratClusterSpots = null;
+  window.banksyClusterSpots = null;
+  window.banksyAlgo = "leiden";
+  window.banksyLambda = 0.2;
+  window.banksyKGeom = 15;
+  window.banksyResolution = 0.5;
+  window.banksyKNeighbors = 50;
+  window.banksyUseAgf = false;
   // Dendrogram
   window.popupwindow = null;
   window.dendrogramurl = null;
@@ -942,9 +1058,30 @@
   <header class="app-header">
     <div class="brand">
       <span class="brand-mark">Digital Dissection</span>
-      <span class="brand-sub">Visium Spatial Workbench</span>
+      <span class="brand-sub">Visium Spatial Workbench | Version 0.2.0</span>
+    </div>
+    <div class="header-actions">
+      <button type="button" id="viewDocumentationBtn" class="load-data-btn">View Documentation</button>
+      <button type="button" id="exportConfigBtn" class="load-data-btn">Export configuration</button>
+      <button type="button" id="exitToolBtn" class="load-data-btn exit-tool-btn">Exit Tool</button>
     </div>
   </header>
+
+  <div id="documentationOverlay" class="docs-overlay">
+    <div class="docs-modal">
+      <aside class="docs-sidebar">
+        <div class="docs-title" style="margin-bottom: 0.75rem;">Contents</div>
+        <div id="documentationToc" class="docs-toc"></div>
+      </aside>
+      <section class="docs-content-wrap">
+        <div class="docs-header">
+          <div class="docs-title">Documentation</div>
+          <button type="button" id="closeDocumentationBtn" class="load-data-btn">&times;</button>
+        </div>
+        <div id="documentationContent" class="docs-content">Loading documentation...</div>
+      </section>
+    </div>
+  </div>
 
   <!-- Main layout -->
   <div class="main-container">
@@ -1022,34 +1159,54 @@
           <input type="file" id="inputPositions" accept=".csv" style="display:none;" />
           <input type="file" id="inputScalefactors" accept=".json" style="display:none;" />
           <input type="file" id="inputH5" accept=".h5" style="display:none;" />
+          <input type="file" id="input10xBarcodes" accept=".tsv,.tsv.gz,.gz" style="display:none;" />
+          <input type="file" id="input10xFeatures" accept=".tsv,.tsv.gz,.gz" style="display:none;" />
+          <input type="file" id="input10xMatrix" accept=".mtx,.mtx.gz,.gz" style="display:none;" />
 
-          <!-- File Processing — 3 step cards + Actions / Display rows -->
+          <!-- H5 file conversion helper -->
           <div class="viz-column" style="margin-bottom: 1rem;">
-            <h3 style="margin-top: 0;">File Processing</h3>
+            <h3 style="margin-top: 0;">Create H5 File (.tsv.gz, .mtx.gz)</h3>
+            <div class="step-action">
+              <button type="button" id="btnSelect10xBarcodes" class="load-data-btn">Barcode</button>
+              <button type="button" id="btnSelect10xFeatures" class="load-data-btn" disabled>Features</button>
+              <button type="button" id="btnSelect10xMatrix" class="load-data-btn" disabled>Matrix</button>
+              <button type="button" id="btnConvert10xH5" class="load-data-btn" disabled>Download .h5</button>
+              <span id="status10xConvert" class="step-status"></span>
+            </div>
+            <div class="step-hint">Optional: use this if you need to convert barcodes.tsv.gz, features.tsv.gz, and matrix.mtx.gz into an h5 file.</div>
+          </div>
+
+          <!-- File Upload — 3 step cards + Actions / Display rows -->
+          <div class="viz-column" style="margin-bottom: 1rem;">
+            <h3 style="margin-top: 0;">Space Ranger File Upload</h3>
 
             <div class="step-grid">
               <div class="step-card">
-                <div class="step-title">1) Histology Image</div>
+                <div class="step-title">1) Histology Image (.png)</div>
                 <div class="step-action">
-                  <button type="button" id="btnUploadImage" class="load-data-btn">Open Image</button>
+                  <button type="button" id="btnUploadImage" class="load-data-btn">Upload Image</button>
                   <span id="statusImage" class="step-status"></span>
                 </div>
+                <div id="hintImage" class="step-hint">Load high resolution histology image to begin.</div>
               </div>
 
               <div class="step-card">
-                <div class="step-title">2) Spot Positions</div>
+                <div class="step-title">2) Spot Positions (.csv, .json)</div>
                 <div class="step-action">
-                  <button type="button" id="btnUploadPositions" class="load-data-btn">Load Positions</button>
+                  <button type="button" id="btnUploadPositions" class="load-data-btn">Load Positions CSV</button>
+                  <button type="button" id="btnUploadScalefactors" class="load-data-btn" disabled>Load Scalefactors JSON</button>
                   <span id="statusPositions" class="step-status"></span>
                 </div>
+                <div id="hintPositions" class="step-hint">Spot position file should be in csv format, and scale factors file should be in json format.</div>
               </div>
 
               <div class="step-card">
-                <div class="step-title">3) Molecule Info</div>
+                <div class="step-title">3) Molecule Info (.h5)</div>
                 <div class="step-action">
-                  <button type="button" id="btnUploadH5" class="load-data-btn">Load .h5</button>
+                  <button type="button" id="btnUploadH5" class="load-data-btn" disabled>Load .h5</button>
                   <span id="statusH5" class="step-status"></span>
                 </div>
+                <div id="hintH5" class="step-hint">Load positions and scalefactors first.</div>
               </div>
             </div>
 
@@ -1071,21 +1228,25 @@
                   <span id="spotOpacityValue" class="step-aux-num">90%</span>
                 </label>
               </div>
+              <div class="step-aux-row">
+                <span class="step-aux-label">Set Seed</span>
+                <input type="number" id="spnSeed" value="42" step="1" style="width: 90px;" />
+              </div>
             </div>
           </div>
 
           <!-- Cluster Settings -->
           <div class="viz-column" style="margin-bottom: 1rem;">
-            <h3 style="margin-top: 0;">Cluster Settings</h3>
+            <h3 style="margin-top: 0;">Seurat Cluster Settings</h3>
 
             <div class="cluster-grid">
               <div class="field">
                 <label for="cmbCluster">Clustering Method</label>
                 <select id="cmbCluster">
-                  <option value="louvain">Louvain</option>
-                  <option value="louvain_multilevel">Louvain (multilevel)</option>
-                  <option value="slm">SLM — Smart Local Moving</option>
-                  <option value="leiden">Leiden</option>
+                  <option value="1">Louvain</option>
+                  <option value="2">Louvain (multilevel)</option>
+                  <option value="3">SLM — Smart Local Moving</option>
+                  <option value="4">Leiden</option>
                 </select>
               </div>
               <div class="field">
@@ -1102,6 +1263,51 @@
               <button type="button" id="btnRunCluster" class="load-data-btn">Run Clustering</button>
               <button type="button" id="btnDisplayClusters" class="load-data-btn">Display Clusters</button>
               <button type="button" id="btnExportTissuePlot" class="load-data-btn">Export Tissue/Spots Image</button>
+            </div>
+          </div>
+
+          <!-- BANKSY Cluster Settings -->
+          <div id="banksyClusterSettings" class="viz-column" style="margin-bottom: 1rem; display: none;">
+            <h3 style="margin-top: 0;">BANKSY Cluster Settings</h3>
+
+            <div class="cluster-grid">
+              <div class="field">
+                <label for="cmbBanksyAlgo">Clustering Algorithm</label>
+                <select id="cmbBanksyAlgo">
+                  <option value="leiden">Leiden</option>
+                  <option value="louvain">Louvain</option>
+                  <option value="kmeans">k-means</option>
+                  <option value="mclust">mclust</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="spnBanksyLambda">Spatial Weight (lambda)</label>
+                <input type="number" id="spnBanksyLambda" value="0.2" min="0" max="1" step="0.1" />
+              </div>
+              <div class="field">
+                <label for="spnBanksyKGeom">Spatial Neighbors (k_geom)</label>
+                <input type="number" id="spnBanksyKGeom" value="15" min="1" step="1" />
+              </div>
+              <div class="field">
+                <label for="spnBanksyResolution">Resolution</label>
+                <input type="number" id="spnBanksyResolution" value="0.5" step="0.1" />
+              </div>
+              <div class="field">
+                <label for="spnBanksyKNeighbors">Graph Neighbors</label>
+                <input type="number" id="spnBanksyKNeighbors" value="50" min="1" step="1" />
+              </div>
+              <div class="field">
+                <label for="chkBanksyUseAgf">Use AGF</label>
+                <label class="step-aux-toggle" style="margin-top: 0.4rem;">
+                  <input type="checkbox" id="chkBanksyUseAgf" />
+                  <span>Include neighborhood gradients</span>
+                </label>
+              </div>
+            </div>
+
+            <div class="cluster-actions">
+              <button type="button" id="btnRunBanksyCluster" class="load-data-btn">Run BANKSY Clustering</button>
+              <button type="button" id="btnDisplayBanksyClusters" class="load-data-btn">Display BANKSY Clusters</button>
             </div>
           </div>
 
@@ -1259,6 +1465,7 @@
             <div class="viz-column">
               <h3 style="margin-top: 0;">Export</h3>
               <div class="buttons">
+                <button type="button" id="btnExportProteinariumInput">Export Proteinarium Input</button>
                 <button type="button" id="btnExportDendrogram">Export Dendrogram</button>
                 <button type="button" id="btnExportPPINetwork2D">Export PPI Network Graph 2D</button>
                 <button type="button" id="btnExportPPINetwork3D">Export PPI Network Graph 3D</button>
@@ -1401,11 +1608,14 @@
         <div id="tab6" class="tab-page" data-stage="Stage VI — Guided Exploration">
           <h2>Chat Exploration</h2>
 
-          <p style="font-size:0.8rem; color:#666; margin:0 0 8px 0;">
-            <strong>Note:</strong> Chat requires an OpenAI API key. If you did not provide one when launching the tool,
-            end your session with Ctrl+C in the terminal, then relaunch using the API key argument
-            described in the GitHub instructions.
-          </p>
+          <div style="display:flex; gap:8px; align-items:center; margin:0 0 8px 0; flex-wrap:wrap;">
+            <label style="font-size:0.75rem; font-weight:normal;">
+              OpenAI API key:
+              <input type="password" id="chatApiKeyInput" style="width:260px;" placeholder="sk-..." />
+            </label>
+            <button type="button" id="btnSaveChatApiKey" class="load-data-btn">Save API Key</button>
+            <span id="chatApiKeyStatus" class="hint"></span>
+          </div>
 
           <div class="viz-column" style="height: calc(100vh - 260px); display:flex; flex-direction:column;">
             <div id="chatContextStatus"
@@ -1488,26 +1698,316 @@
   <!-- JavaScript -->
   <script>
 
-    // Right panel tab switching — driven by the left icon rail
-    window.currentRightButton = document.querySelector('.icon-rail-btn.active');
-    window.currentRightPage = document.querySelector('.tab-page.active');
+    function showConfigurationError(message) {
+      document.body.innerHTML = '<div style="max-width: 720px; margin: 80px auto; padding: 24px; font-family: Arial, sans-serif; background: #fff; border: 1px solid #d6d0c4; border-radius: 8px; color: #1a1a1a;">' +
+        '<h1 style="margin-top:0;">Digital Dissection configuration error</h1>' +
+        '<p>' + message + '</p>' +
+        '<p>Run the setup wizard and generate <code>Webtool/config.json</code>, then reload the page.</p>' +
+        '</div>';
+    }
 
-    var iconRailBtns = document.querySelectorAll('.icon-rail-btn');
-    for (var k = 0; k < iconRailBtns.length; k++) {
-      iconRailBtns[k].addEventListener('click', function() {
-        var tabId = this.getAttribute('data-rail-tab');
-        var newPage = document.getElementById(tabId);
-        if (!newPage) return;
-
-        window.currentRightButton.classList.remove('active');
-        window.currentRightPage.classList.remove('active');
-
-        this.classList.add('active');
-        newPage.classList.add('active');
-
-        window.currentRightButton = this;
-        window.currentRightPage = newPage;
+    function loadDigitalDissectionConfig() {
+      return fetch('config.json', {cache: 'no-store'}).then(function(response) {
+        if (!response.ok) {
+          throw new Error('Webtool/config.json was not found or could not be loaded.');
+        }
+        return response.json();
+      }).then(function(config) {
+        if (!config || !Array.isArray(config.enabled_tabs) || !Array.isArray(config.enabled_methods)) {
+          throw new Error('Webtool/config.json is missing required enabled_tabs or enabled_methods arrays.');
+        }
+        window.ddConfig = config;
+        return config;
       });
+    }
+
+    function setInputValue(id, value) {
+      var el = document.getElementById(id);
+      if (!el || value === undefined || value === null) return;
+      el.value = value;
+    }
+
+    function getParameter(params, key, currentValue) {
+      if (params[key] === undefined || params[key] === null) return currentValue;
+      return params[key];
+    }
+
+    function loadParameters() {
+      return fetch('/config/parameters.json', {cache: 'no-store'}).then(function(response) {
+        return response.ok ? response.json() : {};
+      }).then(function(params) {
+        if (params.cluster_seurat) {
+          window.ncells = getParameter(params.cluster_seurat, 'ncells', window.ncells);
+          window.resolution = getParameter(params.cluster_seurat, 'resolution', window.resolution);
+          window.clusterMethod = getParameter(params.cluster_seurat, 'cluster_method', window.clusterMethod);
+          window.seed = getParameter(params.cluster_seurat, 'seed', window.seed);
+          setInputValue('spnNcells', window.ncells);
+          setInputValue('spnResolution', window.resolution);
+          setInputValue('cmbCluster', window.clusterMethod);
+          setInputValue('spnSeed', window.seed);
+        }
+
+        if (params.cluster_banksy) {
+          window.banksyAlgo = getParameter(params.cluster_banksy, 'algo', window.banksyAlgo);
+          window.banksyLambda = getParameter(params.cluster_banksy, 'lambda', window.banksyLambda);
+          window.banksyKGeom = getParameter(params.cluster_banksy, 'k_geom', window.banksyKGeom);
+          window.banksyResolution = getParameter(params.cluster_banksy, 'resolution', window.banksyResolution);
+          window.banksyKNeighbors = getParameter(params.cluster_banksy, 'k_neighbors', window.banksyKNeighbors);
+          window.banksyUseAgf = getParameter(params.cluster_banksy, 'use_agf', window.banksyUseAgf);
+          window.seed = getParameter(params.cluster_banksy, 'seed', window.seed);
+          setInputValue('cmbBanksyAlgo', window.banksyAlgo);
+          setInputValue('spnBanksyLambda', window.banksyLambda);
+          setInputValue('spnBanksyKGeom', window.banksyKGeom);
+          setInputValue('spnBanksyResolution', window.banksyResolution);
+          setInputValue('spnBanksyKNeighbors', window.banksyKNeighbors);
+          document.getElementById('chkBanksyUseAgf').checked = window.banksyUseAgf;
+          setInputValue('spnSeed', window.seed);
+        }
+
+        if (params.deconv_card) {
+          setInputValue('spnMinCountGeneCARD', params.deconv_card.min_count_gene);
+          setInputValue('spnMinCountSpotCARD', params.deconv_card.min_count_spot);
+          setInputValue('spnMinMarkersCARD', params.deconv_card.min_markers);
+          setInputValue('spnTopKCARD', params.deconv_card.top_k);
+        }
+
+        if (params.ppi_proteinarium) {
+          setInputValue('topGenesProteinarium', params.ppi_proteinarium.top_genes);
+          setInputValue('spnTopNHubGenes', params.ppi_proteinarium.top_hub_genes);
+        }
+      }).catch(function() {});
+    }
+
+    var documentationLoaded = false;
+    var documentationHeadings = [];
+
+    function makeDocumentationSlug(text, usedSlugs) {
+      var slug = text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+      if (!slug) slug = "section";
+      var baseSlug = slug;
+      var n = 2;
+      while (usedSlugs[slug]) {
+        slug = baseSlug + "-" + n;
+        n += 1;
+      }
+      usedSlugs[slug] = true;
+      return slug;
+    }
+
+    function buildDocumentationToc() {
+      var contentEl = document.getElementById("documentationContent");
+      var tocEl = document.getElementById("documentationToc");
+      var headings = contentEl.querySelectorAll("h1, h2, h3");
+      var usedSlugs = {};
+      documentationHeadings = [];
+      tocEl.innerHTML = "";
+
+      headings.forEach(function(heading) {
+        var level = parseInt(heading.tagName.substring(1), 10);
+        var slug = makeDocumentationSlug(heading.textContent, usedSlugs);
+        heading.id = slug;
+        documentationHeadings.push(heading);
+
+        var link = document.createElement("a");
+        link.href = "#" + slug;
+        link.className = "level-" + level;
+        link.textContent = heading.textContent;
+        link.addEventListener("click", function(e) {
+          e.preventDefault();
+          var contentEl = document.getElementById("documentationContent");
+          contentEl.scrollTo({top: heading.offsetTop - 12, behavior: "smooth"});
+        });
+        tocEl.appendChild(link);
+      });
+    }
+
+    function updateDocumentationActiveLink() {
+      var contentEl = document.getElementById("documentationContent");
+      var activeHeading = documentationHeadings[0];
+      for (var i = 0; i < documentationHeadings.length; i++) {
+        if (documentationHeadings[i].offsetTop <= contentEl.scrollTop + 24) {
+          activeHeading = documentationHeadings[i];
+        }
+      }
+
+      document.querySelectorAll("#documentationToc a").forEach(function(link) {
+        link.classList.toggle("active", activeHeading && link.getAttribute("href") == "#" + activeHeading.id);
+      });
+    }
+
+    function loadDocumentation() {
+      if (documentationLoaded) return Promise.resolve();
+      return fetch("README.md", {cache: "no-store"}).then(function(response) {
+        if (!response.ok) throw new Error("README.md could not be loaded.");
+        return response.text();
+      }).then(function(markdown) {
+        var contentEl = document.getElementById("documentationContent");
+        contentEl.innerHTML = window.marked ? marked.parse(markdown) : "<pre>" + markdown + "</pre>";
+        buildDocumentationToc();
+        updateDocumentationActiveLink();
+        documentationLoaded = true;
+      }).catch(function(err) {
+        document.getElementById("documentationContent").textContent = err.message;
+      });
+    }
+
+    function openDocumentation() {
+      document.getElementById("documentationOverlay").classList.add("is-open");
+      loadDocumentation();
+    }
+
+    function closeDocumentation() {
+      document.getElementById("documentationOverlay").classList.remove("is-open");
+    }
+
+    function getCurrentParameters() {
+      return {
+        cluster_seurat: {
+          ncells: parseInt(document.getElementById('spnNcells').value, 10),
+          resolution: parseFloat(document.getElementById('spnResolution').value),
+          cluster_method: parseInt(document.getElementById('cmbCluster').value, 10),
+          seed: parseInt(document.getElementById('spnSeed').value, 10)
+        },
+        cluster_banksy: {
+          algo: document.getElementById('cmbBanksyAlgo').value,
+          lambda: parseFloat(document.getElementById('spnBanksyLambda').value),
+          k_geom: parseInt(document.getElementById('spnBanksyKGeom').value, 10),
+          resolution: parseFloat(document.getElementById('spnBanksyResolution').value),
+          k_neighbors: parseInt(document.getElementById('spnBanksyKNeighbors').value, 10),
+          use_agf: document.getElementById('chkBanksyUseAgf').checked,
+          seed: parseInt(document.getElementById('spnSeed').value, 10)
+        },
+        deconv_card: {
+          min_count_gene: parseInt(document.getElementById('spnMinCountGeneCARD').value, 10),
+          min_count_spot: parseInt(document.getElementById('spnMinCountSpotCARD').value, 10),
+          min_markers: parseInt(document.getElementById('spnMinMarkersCARD').value, 10),
+          top_k: parseInt(document.getElementById('spnTopKCARD').value, 10)
+        },
+        ppi_proteinarium: {
+          top_genes: parseInt(document.getElementById('topGenesProteinarium').value, 10),
+          top_hub_genes: parseInt(document.getElementById('spnTopNHubGenes').value, 10)
+        }
+      };
+    }
+
+    function exportConfigFile() {
+      fetch('http://127.0.0.1:7000/export', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({parameters: getCurrentParameters()})
+      }).then(function(response) {
+        if (!response.ok) throw new Error('Configuration export failed.');
+        var disposition = response.headers.get('Content-Disposition') || '';
+        var match = disposition.match(/filename="([^"]+)"/);
+        var filename = match ? match[1] : 'dd-config.json';
+        return response.blob().then(function(blob) {
+          var url = window.URL.createObjectURL(blob);
+          var a = document.createElement('a');
+          a.href = url;
+          a.download = filename;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          window.URL.revokeObjectURL(url);
+        });
+      }).catch(function(err) {
+        alert(err.message || err);
+      });
+    }
+
+    function exitTool() {
+      if (!confirm('Exit and tear down containers? Session data will be erased.')) return;
+      fetch('http://127.0.0.1:7000/shutdown', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({})
+      }).then(function() {
+        document.body.innerHTML = '<div style="max-width: 720px; margin: 80px auto; padding: 24px; font-family: Arial, sans-serif; background: #fff; border: 1px solid #d6d0c4; border-radius: 8px; color: #1a1a1a;"><h1 style="margin-top:0;">Shutting down.</h1><p>You can close this tab.</p></div>';
+      }).catch(function() {
+        document.body.innerHTML = '<div style="max-width: 720px; margin: 80px auto; padding: 24px; font-family: Arial, sans-serif; background: #fff; border: 1px solid #d6d0c4; border-radius: 8px; color: #1a1a1a;"><h1 style="margin-top:0;">Shutting down.</h1><p>You can close this tab.</p></div>';
+      });
+    }
+
+    function replaceSelectOptions(selectId, options) {
+      var select = document.getElementById(selectId);
+      if (!select || !options) return;
+      select.innerHTML = '';
+      for (var i = 0; i < options.length; i++) {
+        var option = document.createElement('option');
+        option.value = options[i].value;
+        option.textContent = options[i].label;
+        select.appendChild(option);
+      }
+    }
+
+    function applyDigitalDissectionConfig(config) {
+      var enabledTabs = new Set(config.enabled_tabs);
+      var firstEnabledTab = config.enabled_tabs[0];
+
+      document.querySelectorAll('.icon-rail-btn').forEach(function(button) {
+        var tabId = button.getAttribute('data-rail-tab');
+        if (!enabledTabs.has(tabId)) {
+          button.style.display = 'none';
+          button.classList.remove('active');
+        }
+      });
+
+      document.querySelectorAll('.tab-page').forEach(function(page) {
+        if (!enabledTabs.has(page.id)) {
+          page.style.display = 'none';
+          page.classList.remove('active');
+        }
+      });
+
+      if (firstEnabledTab) {
+        document.querySelectorAll('.icon-rail-btn').forEach(function(button) {
+          button.classList.remove('active');
+        });
+        document.querySelectorAll('.tab-page').forEach(function(page) {
+          page.classList.remove('active');
+        });
+        var firstButton = document.querySelector('.icon-rail-btn[data-rail-tab="' + firstEnabledTab + '"]');
+        var firstPage = document.getElementById(firstEnabledTab);
+        if (firstButton) firstButton.classList.add('active');
+        if (firstPage) firstPage.classList.add('active');
+      }
+
+      replaceSelectOptions('cmbCluster', config.clustering_options || []);
+      replaceSelectOptions('cmbDeconvolutionMethod', config.deconvolution_options || []);
+
+      var banksySettings = document.getElementById('banksyClusterSettings');
+      if (banksySettings) {
+        banksySettings.style.display = config.enabled_methods.indexOf('cluster_banksy') !== -1 ? '' : 'none';
+      }
+
+      var clusterSelect = document.getElementById('cmbCluster');
+      if (clusterSelect && clusterSelect.value) {
+        window.clusterMethod = parseInt(clusterSelect.value, 10) || null;
+      }
+    }
+
+    function setupRightPanelTabs() {
+      window.currentRightButton = document.querySelector('.icon-rail-btn.active');
+      window.currentRightPage = document.querySelector('.tab-page.active');
+
+      var iconRailBtns = document.querySelectorAll('.icon-rail-btn');
+      for (var k = 0; k < iconRailBtns.length; k++) {
+        iconRailBtns[k].addEventListener('click', function() {
+          if (this.style.display === 'none') return;
+          var tabId = this.getAttribute('data-rail-tab');
+          var newPage = document.getElementById(tabId);
+          if (!newPage) return;
+
+          window.currentRightButton.classList.remove('active');
+          window.currentRightPage.classList.remove('active');
+
+          this.classList.add('active');
+          newPage.classList.add('active');
+
+          window.currentRightButton = this;
+          window.currentRightPage = newPage;
+        });
+      }
     }
 
     // Left panel tab switching
@@ -2599,6 +3099,7 @@
     async function uploadFile(url, fieldName, file, statusEl) {
       var formData = new FormData();
       formData.append(fieldName, file);
+      if (statusEl) statusEl.textContent = "Uploading...";
 
       try {
         var response = await fetch(url, { method: "POST", body: formData });
@@ -2617,6 +3118,57 @@
       }
     }
 
+    window.imageUploaded = false;
+    window.positionsCsvFile = null;
+    window.scalefactorsJsonFile = null;
+    window.positionsUploaded = false;
+    window.h5Uploaded = false;
+    window.barcodeFile = null;
+    window.featuresFile = null;
+    window.matrixFile = null;
+
+    function updateFileUploadButtons() {
+      document.getElementById("btnUploadPositions").disabled = !window.imageUploaded;
+      document.getElementById("btnUploadScalefactors").disabled = !window.positionsCsvFile;
+      document.getElementById("btnUploadH5").disabled = !window.positionsUploaded;
+
+      document.getElementById("hintImage").style.display = window.imageUploaded ? "none" : "";
+      document.getElementById("hintPositions").style.display = window.positionsUploaded ? "none" : "";
+      document.getElementById("hintH5").style.display = window.h5Uploaded ? "none" : "";
+
+      if (!window.imageUploaded) {
+        document.getElementById("hintPositions").textContent = "Load a histology image first.";
+      } else if (!window.positionsCsvFile) {
+        document.getElementById("hintPositions").textContent = "Next: choose the tissue positions CSV.";
+      } else if (!window.positionsUploaded) {
+        document.getElementById("hintPositions").textContent = "Next: choose the scalefactors JSON.";
+      } else {
+        document.getElementById("hintPositions").textContent = "Positions are loaded.";
+      }
+
+      if (window.h5Uploaded) {
+        document.getElementById("hintH5").textContent = "H5 file is loaded.";
+      } else if (!window.positionsUploaded) {
+        document.getElementById("hintH5").textContent = "Load positions and scalefactors first.";
+      } else {
+        document.getElementById("hintH5").textContent = "Next: load the h5 file.";
+      }
+    }
+
+    function updateH5ProcessingButtons() {
+      document.getElementById("btnSelect10xFeatures").disabled = !window.barcodeFile;
+      document.getElementById("btnSelect10xMatrix").disabled = !window.featuresFile;
+      document.getElementById("btnConvert10xH5").disabled = !(window.barcodeFile && window.featuresFile && window.matrixFile);
+    }
+
+    function updateH5ProcessingStatus() {
+      var n = 0;
+      if (window.barcodeFile) n += 1;
+      if (window.featuresFile) n += 1;
+      if (window.matrixFile) n += 1;
+      document.getElementById("status10xConvert").textContent = n + "/3 files selected";
+    }
+
     // Upload Histology Image
     document.getElementById("btnUploadImage").addEventListener("click", function() {
       document.getElementById("inputImage").click();
@@ -2633,13 +3185,21 @@
 
       window.tissueImageSize = { width: data.width, height: data.height };
       statusEl.textContent = "Upload successful";
+      window.imageUploaded = true;
+      window.positionsCsvFile = null;
+      window.scalefactorsJsonFile = null;
+      window.positionsUploaded = false;
+      window.h5Uploaded = false;
+      document.getElementById("statusPositions").textContent = "";
+      document.getElementById("statusH5").textContent = "";
       window.clusterSpots = null;
       window.seuratClusterSpots = null;
       window.barcodeToSpotMap = null;
       refreshTissueSpotOverlay();
+      updateFileUploadButtons();
     });
 
-    // Upload Positions CSV + optional scalefactors JSON
+    // Upload Positions CSV, then scalefactors JSON
     document.getElementById("btnUploadPositions").addEventListener("click", function() {
       document.getElementById("inputPositions").click();
     });
@@ -2647,26 +3207,30 @@
     document.getElementById("inputPositions").addEventListener("change", async function() {
       if (!this.files || this.files.length === 0) return;
 
-      var csvFile = this.files[0];
       var statusEl = document.getElementById("statusPositions");
+      window.positionsCsvFile = this.files[0];
+      window.scalefactorsJsonFile = null;
+      window.positionsUploaded = false;
+      window.h5Uploaded = false;
+      statusEl.textContent = "Positions selected";
+      document.getElementById("statusH5").textContent = "";
+      updateFileUploadButtons();
+    });
+
+    document.getElementById("btnUploadScalefactors").addEventListener("click", function() {
       document.getElementById("inputScalefactors").click();
+    });
 
-      // Wait until the user picks the JSON file
-      await new Promise(function(resolve) {
-          document.getElementById("inputScalefactors").addEventListener("change", resolve, { once: true });
-        });
+    document.getElementById("inputScalefactors").addEventListener("change", async function() {
+      if (!this.files || this.files.length === 0) return;
+      window.scalefactorsJsonFile = this.files[0];
 
-      // Build the form data with both files
-      // statusEl.textContent = "Uploading...";
+      var statusEl = document.getElementById("statusPositions");
+      statusEl.textContent = "Uploading...";
       var formData = new FormData();
-      formData.append("positions_csv", csvFile);
+      formData.append("positions_csv", window.positionsCsvFile);
+      formData.append("scalefactors_json", window.scalefactorsJsonFile);
 
-      var jsonInput = document.getElementById("inputScalefactors");
-      if (jsonInput.files && jsonInput.files.length > 0) {
-        formData.append("scalefactors_json", jsonInput.files[0]);
-      }
-
-      // Send to server
       try {
         var response = await fetch(PYTHON_API + "/upload_positions", { method: "POST", body: formData });
         var data = await response.json();
@@ -2675,6 +3239,8 @@
           statusEl.textContent = "Error: " + data.error;
           return;
         }
+        window.positionsUploaded = true;
+        window.h5Uploaded = false;
         window.clusterSpots = null;
         window.seuratClusterSpots = null;
         window.barcodeToSpotMap = null;
@@ -2684,6 +3250,7 @@
         statusEl.textContent = "Upload failed";
         console.error("Positions upload error:", err);
       }
+      updateFileUploadButtons();
     });
 
     // Upload molecule_info.h5
@@ -2701,8 +3268,81 @@
       if (!data) return;
 
       statusEl.textContent = "Upload successful";
+      window.h5Uploaded = true;
       window.barcodeToSpotMap = null;
+      updateFileUploadButtons();
     });
+
+    document.getElementById("btnSelect10xBarcodes").addEventListener("click", function() {
+      document.getElementById("input10xBarcodes").click();
+    });
+
+    document.getElementById("btnSelect10xFeatures").addEventListener("click", function() {
+      document.getElementById("input10xFeatures").click();
+    });
+
+    document.getElementById("btnSelect10xMatrix").addEventListener("click", function() {
+      document.getElementById("input10xMatrix").click();
+    });
+
+    document.getElementById("input10xBarcodes").addEventListener("change", function() {
+      if (!this.files || this.files.length === 0) return;
+      window.barcodeFile = this.files[0];
+      window.featuresFile = null;
+      window.matrixFile = null;
+      updateH5ProcessingStatus();
+      updateH5ProcessingButtons();
+    });
+
+    document.getElementById("input10xFeatures").addEventListener("change", function() {
+      if (!this.files || this.files.length === 0) return;
+      window.featuresFile = this.files[0];
+      window.matrixFile = null;
+      updateH5ProcessingStatus();
+      updateH5ProcessingButtons();
+    });
+
+    document.getElementById("input10xMatrix").addEventListener("change", function() {
+      if (!this.files || this.files.length === 0) return;
+      window.matrixFile = this.files[0];
+      updateH5ProcessingStatus();
+      updateH5ProcessingButtons();
+    });
+
+    document.getElementById("btnConvert10xH5").addEventListener("click", async function() {
+      var statusEl = document.getElementById("status10xConvert");
+      statusEl.textContent = "Converting...";
+      var formData = new FormData();
+      formData.append("barcodes_tsv", window.barcodeFile);
+      formData.append("features_tsv", window.featuresFile);
+      formData.append("matrix_mtx", window.matrixFile);
+
+      try {
+        var response = await fetch(PYTHON_API + "/convert_10x_to_h5", { method: "POST", body: formData });
+        if (!response.ok) {
+          var errorData = await response.json();
+          statusEl.textContent = "Error: " + (errorData.error || "Conversion failed");
+          return;
+        }
+
+        var blob = await response.blob();
+        var url = window.URL.createObjectURL(blob);
+        var link = document.createElement("a");
+        link.href = url;
+        link.download = "filtered_feature_bc_matrix.h5";
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        window.URL.revokeObjectURL(url);
+        statusEl.textContent = "Downloaded; load the h5 file below";
+      } catch (err) {
+        statusEl.textContent = "Conversion failed";
+        console.error("10x conversion error:", err);
+      }
+    });
+
+    updateFileUploadButtons();
+    updateH5ProcessingButtons();
 
     // Upload Reference File
     document.getElementById("btnUploadReferenceFile").addEventListener("click", function() {
@@ -3377,18 +4017,14 @@
         event.stopPropagation();
     });
 
-    // Cluster settings
+    // Seurat Cluster settings
+    document.getElementById('spnSeed').addEventListener('input', function() {
+      window.seed = parseInt(this.value, 10);
+    });
+
     // Cluster method selection
     document.getElementById("cmbCluster").addEventListener("change", function() {
-      if (this.selectedOptions[0].value === "Louvain") {
-        window.clusterMethod = 1;
-      } else if (this.selectedOptions[0].value === "Louvain with Multilevel") {
-        window.clusterMethod = 2;
-      } else if (this.selectedOptions[0].value === "SLM (Smart Local Moving)") {
-        window.clusterMethod = 3;
-      } else if (this.selectedOptions[0].value === "Leiden") {
-        window.clusterMethod = 4;
-      }
+      window.clusterMethod = parseInt(this.value, 10) || null;
     });
 
     // Cluster cell size
@@ -3399,6 +4035,31 @@
     // Cluster resolution
     document.getElementById('spnResolution').addEventListener('input', function() {
       window.resolution = parseFloat(this.value);
+    });
+
+    // BANKSY cluster settings
+    document.getElementById("cmbBanksyAlgo").addEventListener("change", function() {
+      window.banksyAlgo = this.value;
+    });
+
+    document.getElementById('spnBanksyLambda').addEventListener('input', function() {
+      window.banksyLambda = parseFloat(this.value);
+    });
+
+    document.getElementById('spnBanksyKGeom').addEventListener('input', function() {
+      window.banksyKGeom = parseInt(this.value, 10);
+    });
+
+    document.getElementById('spnBanksyResolution').addEventListener('input', function() {
+      window.banksyResolution = parseFloat(this.value);
+    });
+
+    document.getElementById('spnBanksyKNeighbors').addEventListener('input', function() {
+      window.banksyKNeighbors = parseInt(this.value, 10);
+    });
+
+    document.getElementById('chkBanksyUseAgf').addEventListener('change', function() {
+      window.banksyUseAgf = this.checked;
     });
 
     // Run cluster button
@@ -3414,6 +4075,7 @@
           clusterMethod: window.clusterMethod,
           ncells: window.ncells,
           resolution: window.resolution,
+          seed: window.seed,
           spatial_aware_clustering: window.spatial_aware_clustering
         })
       })
@@ -3446,6 +4108,74 @@
     document.getElementById('btnDisplayClusters').addEventListener('click', function() {
       if (!window.seuratClusterSpots) { alert("Run clustering first."); return; }
       window.clusterSpots = window.seuratClusterSpots;
+      window.topicTypes = null;
+      window.selectedClusterId = null;
+      window.spotColorMode = 'Discrete';
+      refreshTissueSpotOverlay();
+    });
+
+    // Run BANKSY cluster button
+    document.getElementById('btnRunBanksyCluster').addEventListener('click', function() {
+      var btn = this;
+      btn.textContent = "Running BANKSY";
+      btn.disabled = true;
+
+      var banksyUrl = PYTHON_API + "/run_cluster_banksy";
+      var banksyPayload = {
+        algo: window.banksyAlgo,
+        lambda: window.banksyLambda,
+        k_geom: window.banksyKGeom,
+        resolution: window.banksyResolution,
+        k_neighbors: window.banksyKNeighbors,
+        use_agf: window.banksyUseAgf,
+        seed: window.seed
+      };
+
+      fetch(banksyUrl, {
+        headers: {"Content-Type": "application/json"},
+        method: "POST",
+        body: JSON.stringify(banksyPayload)
+      })
+      .then(function(response) {
+        var contentType = response.headers.get('content-type') || '';
+        var bodyPromise = contentType.indexOf('application/json') >= 0
+          ? response.json()
+          : response.text().then(function(text) { return {error: text.slice(0, 300) || 'Non-JSON BANKSY response'}; });
+        return bodyPromise.then(function(data) {
+          if (!response.ok || (data && data.error)) {
+            throw new Error((data && data.error) || 'BANKSY request failed');
+          }
+          return data;
+        });
+      })
+      .then(function(data) {
+        window.clusterSpots = data.spots;
+        var spot = data.spots;
+        window.banksyClusterSpots = {
+          barcode: spot.barcode.slice(),
+          x: spot.x.slice(),
+          y: spot.y.slice(),
+          cluster: spot.cluster.slice()
+        };
+        window.barcodeToSpotMap = null;
+        window.topicTypes = null;
+        window.selectedClusterId = null;
+        window.spotColorMode = 'Discrete';
+        refreshTissueSpotOverlay();
+      })
+      .catch(function(err) {
+        console.error("BANKSY clustering error:", err);
+        alert("BANKSY clustering error: " + (err.message || err));
+      })
+      .finally(function() {
+        btn.textContent = "Run BANKSY Clustering";
+        btn.disabled = false;
+      });
+    });
+
+    document.getElementById('btnDisplayBanksyClusters').addEventListener('click', function() {
+      if (!window.banksyClusterSpots) { alert("Run BANKSY clustering first."); return; }
+      window.clusterSpots = window.banksyClusterSpots;
       window.topicTypes = null;
       window.selectedClusterId = null;
       window.spotColorMode = 'Discrete';
@@ -3604,7 +4334,7 @@
           } else {
             var container = container2;
           }
-          container.innerHTML = "<p style='text-align:center; padding:2rem;'>Generating PPI network graph for" + clusterIds[i] + "...</p>";
+          container.innerHTML = "<p style='text-align:center; padding:2rem;'>Generating PPI network graph for " + clusterIds[i] + "...</p>";
 
          var proteinariumResponse = await fetch(PYTHON_API + "/proteinarium/command", {
             headers: {"Content-Type": "application/json"},
@@ -4287,7 +5017,15 @@
     document.getElementById("btnExportProteinarium").addEventListener("click", function() {
       var a = document.createElement("a");
       a.href = PYTHON_API + "/export_proteinarium_input";
-      a.download = "proteinarium_input.txt";
+      a.download = "proteinarium_input.csv";
+      a.click();
+    });
+
+    document.getElementById("btnExportProteinariumInput").addEventListener("click", function() {
+      if (!window.currentJobID) { alert("Please run Proteinarium first"); return; }
+      var a = document.createElement("a");
+      a.href = PYTHON_API + "/export_proteinarium_input?job_id=" + encodeURIComponent(window.currentJobID);
+      a.download = "proteinarium_input.csv";
       a.click();
     });
 
@@ -4534,6 +5272,7 @@
     var chatModel = 'gpt-4o';
     var chatHideLabels = false;
     var chatInputValue = '';
+    var chatApiKey = '';
 
     // Update the context status bar above the chat
     function updateChatContextStatus() {
@@ -4662,6 +5401,31 @@
       });
     }
 
+    async function saveChatApiKey() {
+      chatApiKey = document.getElementById('chatApiKeyInput').value.trim();
+      var statusEl = document.getElementById('chatApiKeyStatus');
+      if (!chatApiKey) {
+        statusEl.textContent = 'Enter an API key first.';
+        return;
+      }
+      statusEl.textContent = 'Saving...';
+      try {
+        var response = await fetch(PYTHON_API + '/chat_api_key', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({api_key: chatApiKey})
+        });
+        var data = await response.json();
+        if (data.error) {
+          statusEl.textContent = data.error;
+          return;
+        }
+        statusEl.textContent = 'API key saved for this session.';
+      } catch (err) {
+        statusEl.textContent = 'Could not save API key.';
+      }
+    }
+
     // Update chat model selection
     document.getElementById('chatModelSelect').addEventListener('change', function() {
     chatModel = this.value;
@@ -4671,6 +5435,8 @@
     document.getElementById('chatHideLabels').addEventListener('change', function() {
         chatHideLabels = this.checked;
     });
+
+    document.getElementById('btnSaveChatApiKey').addEventListener('click', saveChatApiKey);
 
     // Attach chat enter to textarea
     var chatInputEl = document.getElementById('chatInput');
@@ -4682,12 +5448,35 @@
         handleChatSend();
     });
 
+    document.getElementById('exportConfigBtn').addEventListener('click', exportConfigFile);
+    document.getElementById('exitToolBtn').addEventListener('click', exitTool);
+    document.getElementById('viewDocumentationBtn').addEventListener('click', openDocumentation);
+    document.getElementById('closeDocumentationBtn').addEventListener('click', closeDocumentation);
+    document.getElementById('documentationContent').addEventListener('scroll', updateDocumentationActiveLink);
+    document.getElementById('documentationOverlay').addEventListener('click', function(e) {
+      if (e.target === this) closeDocumentation();
+    });
+    document.addEventListener('keydown', function(e) {
+      if (e.key === 'Escape') closeDocumentation();
+    });
+
     // Initialize on page load
     document.addEventListener('DOMContentLoaded', function() {
-      setupTissueDisplayControls();
-      setupFreeHandDrawingSelection();
-      renderChatMessages();
-      makeDraggable(document.getElementById("floatingLegend"));
+      loadDigitalDissectionConfig()
+        .then(function(config) {
+          applyDigitalDissectionConfig(config);
+          return loadParameters();
+        })
+        .then(function() {
+          setupRightPanelTabs();
+          setupTissueDisplayControls();
+          setupFreeHandDrawingSelection();
+          renderChatMessages();
+          makeDraggable(document.getElementById("floatingLegend"));
+        })
+        .catch(function(err) {
+          showConfigurationError(err.message || String(err));
+        });
     });
 
   </script>
