@@ -18,3 +18,6 @@ Webtool/config/
 # Local secrets
 .env
 .env.*
+
+# Runtime job outputs
+data/jobs/

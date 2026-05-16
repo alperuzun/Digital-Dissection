@@ -10,4 +10,5 @@ matplotlib==3.9.2
 libpysal==4.12.1
 esda==2.6.0
 scikit-bio==0.6.2
-openai==1.82.0
+openai==2.37.0
+anthropic==0.102.0

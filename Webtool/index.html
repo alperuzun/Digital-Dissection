@@ -1062,7 +1062,7 @@
     </div>
     <div class="header-actions">
       <button type="button" id="viewDocumentationBtn" class="load-data-btn">View Documentation</button>
-      <button type="button" id="exportConfigBtn" class="load-data-btn">Export configuration</button>
+      <button type="button" id="exportConfigBtn" class="load-data-btn">Export Configuration</button>
       <button type="button" id="exitToolBtn" class="load-data-btn exit-tool-btn">Exit Tool</button>
     </div>
   </header>
@@ -1394,7 +1394,6 @@
             <div class="buttons">
               <button type="button" id="btnExportROI">Export ROI (CSV)</button>
               <button type="button" id="btnExportGeneLookupTable">Export Gene Lookup Table (CSV)</button>
-              <button type="button" id="btnExportProteinarium">Export Proteinarium Input</button>
               <button type="button" id="btnExportTissueImages">Export ROI Tissue Image(s)</button>
             </div>
           </div>
@@ -1532,7 +1531,10 @@
                   </div>
                   <div>
                       <label for="spnMinMarkersCARD" style="font-size: 0.75rem;">Min markers per cell type</label>
-                      <input type="number" id="spnMinMarkersCARD" value="20" style="width: 200px;"/>
+                      <input type="number" id="spnMinMarkersCARD" value="20" min="20" style="width: 200px;"/>
+                      <div class="hint" style="font-size: 0.7rem; line-height: 1.35; color: #555; margin-top: 2px; max-width: 200px;">
+                        CARD requires at least 20 markers per cell type. Cell types with fewer markers are excluded from the analysis.
+                      </div>
                   </div>
                   <div>
                       <label for="spnTopKCARD" style="font-size: 0.75rem;">Top K genes for statistical testing</label>
@@ -1610,7 +1612,14 @@
 
           <div style="display:flex; gap:8px; align-items:center; margin:0 0 8px 0; flex-wrap:wrap;">
             <label style="font-size:0.75rem; font-weight:normal;">
-              OpenAI API key:
+              Provider:
+              <select id="chatProviderSelect" style="width:120px;">
+                <option value="openai">OpenAI</option>
+                <option value="anthropic">Anthropic</option>
+              </select>
+            </label>
+            <label style="font-size:0.75rem; font-weight:normal;">
+              <span id="chatApiKeyLabel">OpenAI API key:</span>
               <input type="password" id="chatApiKeyInput" style="width:260px;" placeholder="sk-..." />
             </label>
             <button type="button" id="btnSaveChatApiKey" class="load-data-btn">Save API Key</button>
@@ -1632,11 +1641,9 @@
                 <label style="font-size:0.75rem; font-weight:normal;">
                   Model:
                   <select id="chatModelSelect" style="width:180px;">
-                    <option value="gpt-4o">gpt-4o</option>
-                    <option value="gpt-4o-mini">gpt-4o-mini</option>
-                    <option value="o1-preview">o1-preview</option>
-                    <option value="o1-mini">o1-mini</option>
-                    <option value="gpt-4-turbo">gpt-4-turbo</option>
+                    <option value="gpt-5.5">GPT-5.5</option>
+                    <option value="gpt-5.4">GPT-5.4</option>
+                    <option value="gpt-5.4-mini">GPT-5.4 Mini</option>
                   </select>
                 </label>
         
@@ -2501,7 +2508,7 @@
 
         ctx.closePath();
         ctx.setLineDash([6, 3]);
-        ctx.strokeStyle = "#b71c1c";
+        ctx.strokeStyle = "#000000";
         ctx.lineWidth = 1;
         ctx.stroke();
       }
@@ -3619,6 +3626,7 @@
       .then(function(response) {return response.json();})
       .then(function(data) {
         var win = window.open("", "_blank", "width=800,height=600,left=100,top=80,scrollbars=yes,resizable=yes");
+        if (!win) { alert("Allow pop-ups for this page."); return; }
         var doc = win.document;
         doc.open();
         var parts = [];
@@ -3681,6 +3689,7 @@
       .then(function(response) {return response.json();})
       .then(function(data) {
         var win = window.open("", "_blank", "width=800,height=600,left=100,top=80,scrollbars=yes,resizable=yes");
+        if (!win) { alert("Allow pop-ups for this page."); return; }
         var doc = win.document;
         doc.open();
         var parts = [];
@@ -3745,6 +3754,7 @@
       .then(function(response) {return response.json();})
       .then(function(data) {
         var win = window.open("", "_blank", "width=800,height=600,left=100,top=80,scrollbars=yes,resizable=yes");
+        if (!win) { alert("Allow pop-ups for this page."); return; }
         var doc = win.document;
         doc.open();
         var parts = [];
@@ -3833,6 +3843,7 @@
     // Gene Search pop up
     function openGeneSearchTablePopup(geneLookupData, barcodeToSpot) {
       var win = window.open("", "_blank", "width=1100,height=750,left=100,top=80,scrollbars=yes,resizable=yes");
+      if (!win) { alert("Allow pop-ups for this page."); return; }
       var doc = win.document;
 
       doc.open();
@@ -4232,6 +4243,7 @@
           window.popUpWindow = popupWin
       }
 
+      if (!popupWin) { alert("Allow pop-ups for this page."); return; }
       if (popupWin) {
           var popupDoc = popupWin.document;
           popupDoc.open();
@@ -4763,6 +4775,7 @@
 
 
       var win = window.open("", "_blank", "width=800,height=600,scrollbars=yes,resizable=yes");
+      if (!win) { alert("Allow pop-ups for this page."); return; }
       var doc = win.document;
       doc.open();
       var parts = [];
@@ -5013,14 +5026,6 @@
       a.click();
     });
 
-    // Export Proteinarium Input
-    document.getElementById("btnExportProteinarium").addEventListener("click", function() {
-      var a = document.createElement("a");
-      a.href = PYTHON_API + "/export_proteinarium_input";
-      a.download = "proteinarium_input.csv";
-      a.click();
-    });
-
     document.getElementById("btnExportProteinariumInput").addEventListener("click", function() {
       if (!window.currentJobID) { alert("Please run Proteinarium first"); return; }
       var a = document.createElement("a");
@@ -5262,6 +5267,18 @@
     });
 
     // AI Chat Service
+    var chatModels = {
+      openai: [
+        {value: 'gpt-5.5', label: 'GPT-5.5'},
+        {value: 'gpt-5.4', label: 'GPT-5.4'},
+        {value: 'gpt-5.4-mini', label: 'GPT-5.4 Mini'}
+      ],
+      anthropic: [
+        {value: 'claude-opus-4-7', label: 'Claude Opus 4.7'},
+        {value: 'claude-sonnet-4-6', label: 'Claude Sonnet 4.6'},
+        {value: 'claude-haiku-4-5-20251001', label: 'Claude Haiku 4.5'}
+      ]
+    };
     var chatHistory = [
       {
         role: 'assistant',
@@ -5269,10 +5286,39 @@
       }
     ];
     var chatLoading = false;
-    var chatModel = 'gpt-4o';
+    var chatProvider = 'openai';
+    var chatModel = 'gpt-5.5';
     var chatHideLabels = false;
     var chatInputValue = '';
-    var chatApiKey = '';
+    var chatApiKeys = {openai: '', anthropic: ''};
+
+    function updateChatProviderDisplay() {
+      var modelSelect = document.getElementById('chatModelSelect');
+      var apiKeyInput = document.getElementById('chatApiKeyInput');
+      var apiKeyLabel = document.getElementById('chatApiKeyLabel');
+      var apiKeyStatus = document.getElementById('chatApiKeyStatus');
+      var models = chatModels[chatProvider] || [];
+      var html = '';
+
+      for (var i = 0; i < models.length; i++) {
+        html += '<option value="' + models[i].value + '">' + models[i].label + '</option>';
+      }
+
+      modelSelect.innerHTML = html;
+      chatModel = models.length > 0 ? models[0].value : '';
+      modelSelect.value = chatModel;
+
+      if (chatProvider === 'anthropic') {
+        apiKeyLabel.textContent = 'Anthropic API key:';
+        apiKeyInput.placeholder = 'sk-ant-...';
+      } else {
+        apiKeyLabel.textContent = 'OpenAI API key:';
+        apiKeyInput.placeholder = 'sk-...';
+      }
+
+      apiKeyInput.value = chatApiKeys[chatProvider] || '';
+      apiKeyStatus.textContent = '';
+    }
 
     // Update the context status bar above the chat
     function updateChatContextStatus() {
@@ -5366,7 +5412,8 @@
       var payload = {
           message: userMessage,
           cell_ids: getChatCellIds(),
-          history: chatHistory.slice(-10),
+          history: chatHistory.slice(0, -1).slice(-10),
+          provider: chatProvider,
           model: chatModel,
           hide_labels: chatHideLabels
       };
@@ -5402,9 +5449,9 @@
     }
 
     async function saveChatApiKey() {
-      chatApiKey = document.getElementById('chatApiKeyInput').value.trim();
+      chatApiKeys[chatProvider] = document.getElementById('chatApiKeyInput').value.trim();
       var statusEl = document.getElementById('chatApiKeyStatus');
-      if (!chatApiKey) {
+      if (!chatApiKeys[chatProvider]) {
         statusEl.textContent = 'Enter an API key first.';
         return;
       }
@@ -5413,7 +5460,7 @@
         var response = await fetch(PYTHON_API + '/chat_api_key', {
           method: 'POST',
           headers: {'Content-Type': 'application/json'},
-          body: JSON.stringify({api_key: chatApiKey})
+          body: JSON.stringify({provider: chatProvider, api_key: chatApiKeys[chatProvider]})
         });
         var data = await response.json();
         if (data.error) {
@@ -5426,9 +5473,15 @@
       }
     }
 
+    document.getElementById('chatProviderSelect').addEventListener('change', function() {
+      chatApiKeys[chatProvider] = document.getElementById('chatApiKeyInput').value.trim();
+      chatProvider = this.value;
+      updateChatProviderDisplay();
+    });
+
     // Update chat model selection
     document.getElementById('chatModelSelect').addEventListener('change', function() {
-    chatModel = this.value;
+      chatModel = this.value;
     });
 
     // Update chat hide labels
@@ -5437,6 +5490,7 @@
     });
 
     document.getElementById('btnSaveChatApiKey').addEventListener('click', saveChatApiKey);
+    updateChatProviderDisplay();
 
     // Attach chat enter to textarea
     var chatInputEl = document.getElementById('chatInput');

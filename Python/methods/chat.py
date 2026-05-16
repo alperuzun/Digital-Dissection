@@ -6,6 +6,7 @@ from collections import Counter
 from typing import Dict, List
 
 import numpy as np
+from anthropic import Anthropic
 from flask import jsonify, request
 from openai import OpenAI
 
@@ -33,6 +34,9 @@ Instructions:
    - If de_markers is empty (global mode), note that DE requires a subset selection.
 
 5. **Format**: Be concise. Use bullet points. Cite genes, log2FC, and p-values as evidence."""
+
+OPENAI_MODELS = ["gpt-5.5", "gpt-5.4", "gpt-5.4-mini"]
+ANTHROPIC_MODELS = ["claude-opus-4-7", "claude-sonnet-4-6", "claude-haiku-4-5-20251001"]
 
 
 def build_chat_context(cell_ids: List[str], hide_labels: bool = False) -> Dict:
@@ -102,14 +106,77 @@ def build_chat_context(cell_ids: List[str], hide_labels: bool = False) -> Dict:
     return context
 
 
+def save_chat_api_key(provider: str, api_key: str) -> None:
+    if provider == "openai":
+        os.environ["OPENAI_API_KEY"] = api_key
+    elif provider == "anthropic":
+        os.environ["ANTHROPIC_API_KEY"] = api_key
+    else:
+        raise ValueError("Unknown AI provider.")
+
+
+def call_openai(model: str, messages: List[Dict[str, str]]) -> str:
+    if model not in OPENAI_MODELS:
+        raise ValueError("Unsupported OpenAI model.")
+
+    api_key = os.environ.get("OPENAI_API_KEY")
+    if not api_key:
+        raise ValueError("OpenAI API key is not set.")
+
+    client = OpenAI(api_key=api_key)
+    response = client.chat.completions.create(model=model, messages=messages, temperature=0.7, max_tokens=1000)
+    return response.choices[0].message.content
+
+
+def call_anthropic(model: str, messages: List[Dict[str, str]]) -> str:
+    if model not in ANTHROPIC_MODELS:
+        raise ValueError("Unsupported Anthropic model.")
+
+    api_key = os.environ.get("ANTHROPIC_API_KEY")
+    if not api_key:
+        raise ValueError("Anthropic API key is not set.")
+
+    system_parts = []
+    chat_messages = []
+    for msg in messages:
+        if msg["role"] == "system":
+            system_parts.append(msg["content"])
+        else:
+            chat_messages.append(msg)
+    if chat_messages and chat_messages[0]["role"] == "assistant":
+        chat_messages = chat_messages[1:]
+
+    client = Anthropic(api_key=api_key)
+    response = client.messages.create(
+        model=model,
+        system="\n\n".join(system_parts),
+        messages=chat_messages,
+        max_tokens=1000,
+    )
+    return response.content[0].text
+
+
+def get_chat_response(provider: str, model: str, messages: List[Dict[str, str]]) -> str:
+    if provider == "openai":
+        return call_openai(model, messages)
+    if provider == "anthropic":
+        return call_anthropic(model, messages)
+    raise ValueError("Unknown AI provider.")
+
+
 @app.route("/chat_api_key", methods=["POST"])
 def chat_api_key():
     data = request.get_json(silent=True) or {}
+    provider = data.get("provider", "openai")
     api_key = data.get("api_key", "").strip()
     if not api_key:
         return jsonify({"error": "No API key provided."}), 400
-    os.environ["OPENAI_API_KEY"] = api_key
-    return jsonify({"status": "ok"})
+
+    try:
+        save_chat_api_key(provider, api_key)
+        return jsonify({"status": "ok"})
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
 
 
 @app.route("/chat", methods=["POST"])
@@ -121,7 +188,8 @@ def chat():
     user_message = data.get("message", "").strip()
     cell_ids = data.get("cell_ids", [])
     history = data.get("history", [])
-    model = data.get("model", "gpt-4o")
+    provider = data.get("provider", "openai")
+    model = data.get("model", "gpt-5.5")
     hide_labels = data.get("hide_labels", False)
 
     if not user_message:
@@ -130,12 +198,6 @@ def chat():
     context = build_chat_context(cell_ids, hide_labels)
     if "error" in context:
         return jsonify({"response": context["error"]})
-
-    api_key = os.environ.get("OPENAI_API_KEY")
-    if not api_key:
-        return jsonify({"error": "OpenAI API key is not set."}), 400
-
-    client = OpenAI(api_key=api_key)
 
     messages = [{"role": "system", "content": CHAT_SYSTEM_PROMPT}, {"role": "system", "content": f"Spot context: {json.dumps(context, default=str)}"}]
 
@@ -146,8 +208,10 @@ def chat():
     messages.append({"role": "user", "content": user_message})
 
     try:
-        response = client.chat.completions.create(model=model, messages=messages, temperature=0.7, max_tokens=1000)
-        return jsonify({"response": response.choices[0].message.content})
+        response_text = get_chat_response(provider, model, messages)
+        return jsonify({"response": response_text})
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
     except Exception as e:
-        print(f"OpenAI API Error: {e}")
+        print(f"AI service error: {e}")
         return jsonify({"error": f"AI service error: {str(e)}"}), 500

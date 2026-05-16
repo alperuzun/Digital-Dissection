@@ -16,7 +16,7 @@ METHOD_ROUTE_MODULES = [
     "methods.deconv_card",
     "methods.ppi_proteinarium",
     "methods.drug_repurposing",
-    "methods.chat_openai",
+    "methods.chat",
 ]
 
 

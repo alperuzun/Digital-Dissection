@@ -6,21 +6,16 @@ Digital Dissection is a browser tool for analyzing Visium spatial transcriptomic
 
 Digital Dissection runs inside Docker. You will need [Docker Desktop](https://www.docker.com/products/docker-desktop/) installed on your system before launching the tool. No other local dependencies are required.
 
-The Docker images take up approximately **2.46 GB** on disk, plus around **7.2 GB** of build cache. The setup wizard shows a live estimate of image size, build cache, RAM, and build time as you select methods. To clear the build cache, run (note: this will clear all Docker build cache on your system, not just Digital Dissection's):
+The setup wizard shows a live estimate of image size, build cache, RAM, and build time as you select methods. To clear the build cache, run (note: this will clear all Docker build cache on your system, not just Digital Dissection's):
 
 ```bash
 docker builder prune -a
 
 ```
 
-Optionally, if you would like to use the AI chat feature, you will need an OpenAI API key. Set it in your shell before launching:
+Optionally, if you would like to use the AI chat feature, you will need an OpenAI or Anthropic API key. After launching the tool, choose a provider on the **Chat Exploration** tab, paste the matching API key, and click **Save API Key**.
 
-```bash
-export OPENAI_API_KEY="sk-..."
-
-```
-
-The tool will launch without an API key. However, the Chat Exploration feature will be inaccessible. To enable chat, you will need to relaunch the tool from the terminal with an API key.
+The tool will launch without an API key — the Chat Exploration tab simply won't be usable until a key is provided. The key is held only in memory inside the running container for the current session; it is not written to disk and does not persist across sessions, so you will need to re-enter it the next time you launch the tool.
 
 ## Launching the tool
 
@@ -31,10 +26,14 @@ From the `Digital-Dissection` folder, run the start script:
 
 ```
 
-This opens the **Pipeline Builder** wizard at [127.0.0.1:7000](http://127.0.0.1:7000) in your browser. From the setup screen you have three options:
+This opens the **Pipeline Builder** wizard at [127.0.0.1:7000](http://127.0.0.1:7000) in your browser.
+
+> **Note:** Please allow pop-ups for your browser for the tool to run correctly.
+
+From the setup screen you have three options:
 
 - **Launch existing pipeline** — appears when a previously built configuration is detected, and skips straight to the web tool.
-- **Build new pipeline** — opens the builder. Select the downstream analysis methods you want included (Clustering, Deconvolution, PPI Network, Chat), review the estimated image size, RAM, and build time in the footer, then click **Build Pipeline**. Once the build finishes, click **Launch Analysis** to open the web tool.
+- **Build new pipeline** — opens the builder. Select the downstream analysis methods you want included (Clustering, Deconvolution, PPI Network, Chat), review the estimated image size, build cache, RAM, and build time in the footer, then click **Build Pipeline**. Once the build finishes, click **Launch Analysis** to open the web tool.
 - **Upload a config** — load a `.dd-config.json` exported from a previous session. If the saved methods match the current catalog, you launch directly; otherwise the wizard offers to rebuild with the saved selection.
 
 Launching opens the web tool at [localhost:8080](http://localhost:8080).
@@ -47,7 +46,7 @@ Digital Dissection takes standard 10X Visium outputs as input. Load your data on
 
 1. Histology image (High Resolution)
 2. Tissue Positions List CSV and scale factors JSON
-3. Filtered Feature Barcode Matrix H5 file (constructed from barcode, feature, matrix files)
+3. Filtered Feature Barcode Matrix H5 file (if you only have the barcodes, features, and matrix files, use the **Create H5 File** helper at the top of the tab to build one)
 
 The histology image, positions csv, and scale factors json files can be found in the `spatial` subfolder, and the H5 file can be found in top level of the Space Ranger folder provided by 10X Visium. Once all three are loaded, spots will appear overlaid on the tissue image. You can toggle the image or adjust spot opacity from this view.
 
@@ -97,16 +96,16 @@ Below the PPI panel, **Drug Repurposing** identifies hub genes from each Protein
 Deconvolution estimates cell-type proportions per spot using [CARD](https://github.com/YingMa0107/CARD). You will need to configure:
 
 - **Annotation source:** Cell Marker 2.0, GSEA c8, Cell Taxonomy, or upload your own `.RData`/`.rds` reference
-- **Tissue type:** For example, lung, liver, breast, prostate, or bladder
+- **Tissue type:** For example, lung, liver, breast, prostate, or bladder. Note: GSEA c8 currently supports Lung and Liver only; the other tissue options are hidden when GSEA c8 is selected.
 - **CARD parameters:** tune as needed
 
 After deconvolution completes, the **Cluster Analysis** tab can break down estimated cell-type composition per cluster.
 
 ## Chat Exploration
 
-If you set `OPENAI_API_KEY` before launch, the **Chat Exploration** tab provides a conversational AI interface that sees your current ROI selection's top genes. From this tab you can:
+The **Chat Exploration** tab provides a conversational AI interface that sees your current ROI selection's top genes after you save an OpenAI or Anthropic API key for the session. From this tab you can:
 
-- Choose the OpenAI model to use
+- Choose the AI provider and model to use
 - Toggle "blind mode" to remove cluster labels from the context for unbiased interpretation
 
 ## Bugs & Suggestions

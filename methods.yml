@@ -12,13 +12,16 @@ project:
     - Final image size is estimated as base plus selected method image values.
     - Build time is estimated as base plus selected method build time values.
 
+aliases:
+  chat_openai: chat
+
 base:
   label: Core web tool
   description: Upload Visium data, render tissue/spots, apply QC, draw ROIs, and compute expression summaries.
-  image: 0.85
-  build_cache: 2.4
+  image: 0.70
+  build_cache: 2.0
   memory: 4
-  build_time: 8
+  build_time: 10
   python:
     version: "3.12"
     always_copy:
@@ -182,10 +185,10 @@ methods:
         - value: "4"
           label: Leiden
     estimates:
-      image: 0.95
-      build_cache: 3.2
+      image: 0.80
+      build_cache: 2.6
       memory: 8
-      build_time: 22
+      build_time: 28
 
   - id: cluster_banksy
     task: clustering
@@ -221,10 +224,10 @@ methods:
       enabled_tabs:
         - tab1
     estimates:
-      image: 0.55
-      build_cache: 1.8
+      image: 0.45
+      build_cache: 1.5
       memory: 8
-      build_time: 12
+      build_time: 18
 
   - id: deconv_card
     task: deconvolution
@@ -295,8 +298,8 @@ methods:
         - value: CARD
           label: CARD
     estimates:
-      image: 0.35
-      build_cache: 1.2
+      image: 0.30
+      build_cache: 1.0
       memory: 6
       build_time: 8
 
@@ -349,17 +352,17 @@ methods:
       enabled_tabs:
         - tab3
     estimates:
-      image: 0.28
-      build_cache: 0.6
+      image: 0.22
+      build_cache: 0.3
       memory: 4
-      build_time: 4
+      build_time: 5
 
-  - id: chat_openai
+  - id: chat
     task: chat
-    label: OpenAI chat exploration
+    label: AI chat exploration
     code:
       python:
-        - Python/methods/chat_openai.py
+        - Python/methods/chat.py
       r: []
     routes:
       python:
@@ -370,16 +373,13 @@ methods:
       r: []
     deps:
       python:
-        - openai==1.82.0
-    compose:
-      environment:
-        python-api:
-          OPENAI_API_KEY: ${OPENAI_API_KEY}
+        - openai==2.37.0
+        - anthropic==0.102.0
     ui:
       enabled_tabs:
         - tab6
     estimates:
-      image: 0.03
-      build_cache: 0.08
+      image: 0.02
+      build_cache: 0.01
       memory: 1
       build_time: 1

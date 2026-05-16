@@ -56,8 +56,14 @@ def method_map(catalog):
     return {method["id"]: method for method in catalog["methods"]}
 
 
+def normalize_selected_methods(catalog, selected):
+    aliases = catalog.get("aliases", {})
+    return unique([aliases.get(method_id, method_id) for method_id in selected])
+
+
 def selected_with_requirements(catalog, selected):
     methods = method_map(catalog)
+    selected = normalize_selected_methods(catalog, selected)
     resolved = []
 
     def add(method_id):
@@ -422,6 +428,7 @@ def check_config_file(catalog, uploaded_config):
     selected = uploaded_config.get("selected_methods", [])
     if not isinstance(selected, list):
         raise ValueError("selected_methods must be a list.")
+    selected = normalize_selected_methods(catalog, selected)
 
     methods = method_map(catalog)
     missing = [method_id for method_id in selected if method_id not in methods]
