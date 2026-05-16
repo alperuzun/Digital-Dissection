@@ -15,7 +15,7 @@ docker builder prune -a
 
 Optionally, if you would like to use the AI chat feature, you will need an OpenAI or Anthropic API key. After launching the tool, choose a provider on the **Chat Exploration** tab, paste the matching API key, and click **Save API Key**.
 
-The tool will launch without an API key — the Chat Exploration tab simply won't be usable until a key is provided. The key is held only in memory inside the running container for the current session; it is not written to disk and does not persist across sessions, so you will need to re-enter it the next time you launch the tool.
+The tool will launch without an API key, but the Chat Exploration feature won't be usable until a key is provided. The key is only stored in memory inside the running container for the current session. It does not persist across sessions, so you will need to re-enter it the every time you launch the tool.
 
 ## Launching the tool
 
@@ -32,9 +32,9 @@ This opens the **Pipeline Builder** wizard at [127.0.0.1:7000](http://127.0.0.1:
 
 From the setup screen you have three options:
 
-- **Launch existing pipeline** — appears when a previously built configuration is detected, and skips straight to the web tool.
-- **Build new pipeline** — opens the builder. Select the downstream analysis methods you want included (Clustering, Deconvolution, PPI Network, Chat), review the estimated image size, build cache, RAM, and build time in the footer, then click **Build Pipeline**. Once the build finishes, click **Launch Analysis** to open the web tool.
-- **Upload a config** — load a `.dd-config.json` exported from a previous session. If the saved methods match the current catalog, you launch directly; otherwise the wizard offers to rebuild with the saved selection.
+- **Launch existing pipeline**: appears when a previously built configuration is detected, and skips straight to the web tool.
+- **Build new pipeline**: opens the builder. Select the downstream analysis methods you want included (Clustering, Deconvolution, PPI Network, Chat), review the estimated image size, build cache, RAM, and build time in the footer, then click **Build Pipeline**. Once the build finishes, click **Launch Analysis** to open the web tool.
+- **Upload a config**: load a `.dd-config.json` exported from a previous session. If the saved methods match the current catalog, you launch directly; otherwise the wizard offers to rebuild with the saved selection.
 
 Launching opens the web tool at [localhost:8080](http://localhost:8080).
 
@@ -65,8 +65,8 @@ You can adjust these thresholds and preview how many barcodes are kept before ap
 
 Clustering is configured just below the data loading panel on the **Cluster Selection** tab. The available methods depend on what you included at build time:
 
-- **Seurat sketch clustering** — choose between Louvain, Leiden, SLM, or Louvain Multilevel, set your resolution and sketch size, and run it.
-- **BANKSY spatial clustering** — neighborhood-augmented clustering for spatial domains.
+- **Seurat sketch clustering**: choose between Louvain, Leiden, SLM, or Louvain Multilevel, set your resolution and sketch size, and run it.
+- **BANKSY spatial clustering**: neighborhood-augmented clustering for spatial domains.
 
 Clusters will color the tissue plot and produce a draggable legend.
 
