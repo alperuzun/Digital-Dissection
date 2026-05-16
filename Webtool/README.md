@@ -32,9 +32,9 @@ This opens the **Pipeline Builder** wizard at [127.0.0.1:7000](http://127.0.0.1:
 
 From the setup screen you have three options:
 
-- **Launch existing pipeline**: appears when a previously built configuration is detected, and skips straight to the web tool.
-- **Build new pipeline**: opens the builder. Select the downstream analysis methods you want included (Clustering, Deconvolution, PPI Network, Chat), review the estimated image size, build cache, RAM, and build time in the footer, then click **Build Pipeline**. Once the build finishes, click **Launch Analysis** to open the web tool.
-- **Upload a config**: load a `.dd-config.json` exported from a previous session. If the saved methods match the current catalog, you launch directly; otherwise the wizard offers to rebuild with the saved selection.
+- **Launch existing pipeline**: immediately launches the tool if an existing build is detected.
+- **Build new pipeline**: opens the pipeline builder page that shows available methods, estimated image size, build cache, RAM, and build time. After you customize the pipeline, click **Build Pipeline**. Once the build finishes, click **Launch Analysis** to open the web tool.
+- **Upload a config**: load a `.dd-config.json` file exported from a previous session to build a new pipeline using the saved specifications. If the existing version matches the current configuration, the tool will launch directly.
 
 Launching opens the web tool at [localhost:8080](http://localhost:8080).
 
