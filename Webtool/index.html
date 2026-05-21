@@ -3020,7 +3020,7 @@
       var pvalues = ranking.pvalues || [];
 
       var html = '<div style="display: grid; grid-template-columns: 1fr 0.8fr 0.8fr; gap: 8px; padding: 4px 0; font-weight: 600; font-size: 11px; border-bottom: 1px solid #ddd;">' +
-          '<div>Cell Type</div><div>Similarity Score</div><div>p-value</div></div>';
+          '<div>Cell Type</div><div>Similarity Score</div><div>Annotation p-value</div></div>';
       for (var i = 0; i < cellTypes.length; i++) {
         var pvDisplay = pvalues[i] != null ? (pvalues[i] < 0.001 ? Number(pvalues[i]).toExponential(2) : Number(pvalues[i]).toFixed(3)) : '—';
         html += '<div style="display: grid; grid-template-columns: 1fr 0.8fr 0.8fr; gap: 8px; padding: 4px 0; font-size: 11px;">' +
@@ -4593,7 +4593,7 @@
           // var STdeconvolveProportionListContent = '';
 
           document.getElementById('CARDClusterList').innerHTML = '<div style="display: grid; grid-template-columns: 1fr 0.7fr 0.7fr; gap: 6px; padding: 2px 0; margin-bottom: 2px; font-weight: 600; font-size: 11px; border-bottom: 2px solid #ddd;">' +
-              '<div>Deconvolution ID</div><div>Cluster Size</div><div>p-value</div></div>';
+              '<div>Deconvolution ID</div><div>Cluster Size</div><div>Annotation p-value</div></div>';
 
           var clusterIds = Object.keys(barcodesPerTopic).sort();
           for (var idx = 0; idx < clusterIds.length; idx++) {

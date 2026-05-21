@@ -6,7 +6,7 @@ Digital Dissection is a browser tool for analyzing Visium spatial transcriptomic
 
 Digital Dissection runs inside Docker. You will need [Docker Desktop](https://www.docker.com/products/docker-desktop/) installed on your system before launching the tool. No other local dependencies are required.
 
-The setup wizard shows a live estimate of image size, build cache, RAM, and build time as you select methods. To clear the build cache, run (note: this will clear all Docker build cache on your system, not just Digital Dissection's):
+The pipeline builder shows a live estimate of image size, build cache, RAM, and build time as you select methods. To clear the build cache, run (note: this will clear all Docker build cache on your system, not just Digital Dissection's):
 
 ```bash
 docker builder prune -a
@@ -26,15 +26,19 @@ From the `Digital-Dissection` folder, run the start script:
 
 ```
 
-This opens the **Pipeline Builder** wizard at [127.0.0.1:7000](http://127.0.0.1:7000) in your browser.
+This opens the **Pipeline Builder** at [127.0.0.1:7000](http://127.0.0.1:7000) in your browser.
 
 > **Note:** Please allow pop-ups for your browser for the tool to run correctly.
 
+![The pipeline builder's landing page.](Webtool/documentation_screenshots/PipelineBuidlerLanding.png)
+
 From the setup screen you have three options:
 
-- **Launch existing pipeline**: immediately launches the tool if an existing build is detected.
+- **Launch existing pipeline**: this option appears if an existing build is detected and allows you to launch the tool immediately.
 - **Build new pipeline**: opens the pipeline builder page that shows available methods, estimated image size, build cache, RAM, and build time. After you customize the pipeline, click **Build Pipeline**. Once the build finishes, click **Launch Analysis** to open the web tool.
 - **Upload a config**: load a `.dd-config.json` file exported from a previous session to build a new pipeline using the saved specifications. If the existing version matches the current configuration, the tool will launch directly.
+
+![Pipeline Builder with resource estimates on the bottom left.](Webtool/documentation_screenshots/PipelineBuilder.png)
 
 Launching opens the web tool at [localhost:8080](http://localhost:8080).
 
@@ -48,7 +52,11 @@ Digital Dissection takes standard 10X Visium outputs as input. Load your data on
 2. Tissue Positions List CSV and scale factors JSON
 3. Filtered Feature Barcode Matrix H5 file (if you only have the barcodes, features, and matrix files, use the **Create H5 File** helper at the top of the tab to build one)
 
+![The Create H5 File helper builds an .h5 file from the barcodes, features, matrix files.](Webtool/documentation_screenshots/H5FileCreation.png)
+
 The histology image, positions csv, and scale factors json files can be found in the `spatial` subfolder, and the H5 file can be found in top level of the Space Ranger folder provided by 10X Visium. Once all three are loaded, spots will appear overlaid on the tissue image. You can toggle the image or adjust spot opacity from this view.
+
+![Uploading the three required Visium files.](Webtool/documentation_screenshots/MainFileUploads.png)
 
 ## QC filtering
 
@@ -61,6 +69,8 @@ Before any downstream analysis, you have the option of clicking **QC Filter Barc
 
 You can adjust these thresholds and preview how many barcodes are kept before applying the filter.
 
+![QC filter dialog showing thresholds and results preview.](Webtool/documentation_screenshots/QCFilter.png)
+
 ## Clustering
 
 Clustering is configured just below the data loading panel on the **Cluster Selection** tab. The available methods depend on what you included at build time:
@@ -70,9 +80,13 @@ Clustering is configured just below the data loading panel on the **Cluster Sele
 
 Clusters will color the tissue plot and produce a draggable legend.
 
+![Cluster is colorcoded and produces a draggable legend.](Webtool/documentation_screenshots/ClusteringResults.png)
+
 ## ROI Analysis
 
 To work with regions of interest, draw freehand on the tissue image using the scalpel cursor and click **Save ROI**. Multiple ROIs can be saved per session.
+
+![Drawing a freehand ROI with the scalpel cursor.](Webtool/documentation_screenshots/FreeDraw.png)
 
 Switch to the **ROI Analysis** tab to run expression analysis on any saved ROI. The configurable parameters are:
 
@@ -83,13 +97,23 @@ Switch to the **ROI Analysis** tab to run expression analysis on any saved ROI. 
 
 The gene filter dropdown lets you exclude mitochondrial, ribosomal, LINC, LOC, ORF, and miRNA genes from results.
 
+![ROI Analysis tab](Webtool/documentation_screenshots/ROIAnalysis.png)
+
 From this tab you can generate bar charts, heatmaps, and violin plots, or use **Gene Lookup** to search individual gene symbols and visualize them spatially. All outputs export to CSV or PNG image.
+
+![Example ROI output: bar chart for top 30 genes.](Webtool/documentation_screenshots/BarChart.png)
 
 ## PPI Analysis and Drug Repurposing
 
 The **PPI Analysis** tab runs Proteinarium on your ROIs to build protein–protein interaction networks. Networks can be generated for up to 2 groups at once, viewed in 2D or 3D, and compared side by side. The gene filters option in ROI Analysis is also available here.
 
-Below the PPI panel, **Drug Repurposing** identifies hub genes from each Proteinarium group and queries a predownloaded drug database (Drug Repurposing Hub Broad Institute) for candidate compounds. Results are exportable as a CSV file.
+![Dendrogram generated by Proteinarium.](Webtool/documentation_screenshots/Dendrogram.png)
+
+![Side-by-side PPI networks generated by Proteinarium.](Webtool/documentation_screenshots/PPINetwork.png)
+
+Below the PPI panel, **Drug Repurposing** identifies hub genes from each Proteinarium group and queries a predownloaded drug database (Drug Repurposing Hub from the Broad Institute) for candidate compounds. Results are exportable as a CSV file.
+
+![Drug Repurposing matches hub genes to candidate compounds.](Webtool/documentation_screenshots/DrugRepurposing.png)
 
 ## Deconvolution
 
@@ -99,7 +123,17 @@ Deconvolution estimates cell-type proportions per spot using [CARD](https://gith
 - **Tissue type:** For example, lung, liver, breast, prostate, or bladder. Note: GSEA c8 currently supports Lung and Liver only; the other tissue options are hidden when GSEA c8 is selected.
 - **CARD parameters:** tune as needed
 
-After deconvolution completes, the **Cluster Analysis** tab can break down estimated cell-type composition per cluster.
+![Configuring CARD deconvolution.](Webtool/documentation_screenshots/Deconvolution.png)
+
+After deconvolution completes, each spot is labeled by the cell type with the highest composition as identified by CARD. Smaller BH-adjusted hypergeometric p-values indicate stronger confidence of the latent factor corresponding to its assigned cell type. Note that multiple latent factors can correspond to the same cell type, which is then merged together and shown as a single entry in the table. The latent factor table shows the alternative cell type matches ranked for each latent component.
+
+![Deconvolution Results.](Webtool/documentation_screenshots/DeconResults.png)
+
+![Latent Factor Table.](Webtool/documentation_screenshots/LatentDecon.png)
+
+The **Cluster Analysis** tab can break down estimated cell type composition per cluster.
+
+![Per cluster cell type composition breakdown.](Webtool/documentation_screenshots/CellTypeComposition.png)
 
 ## Chat Exploration
 
@@ -108,6 +142,8 @@ The **Chat Exploration** tab provides a conversational AI interface that sees yo
 - Choose the AI provider and model to use
 - Toggle "blind mode" to remove cluster labels from the context for unbiased interpretation
 
+![Chat Exploration.](Webtool/documentation_screenshots/AIChat.png)
+
 ## Bugs & Suggestions
 
-Please report any bugs or suggestions through GitHub.
+Please report any bugs or suggestions through GitHub. Thank you for checking out the tool!
