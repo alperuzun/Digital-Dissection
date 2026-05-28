@@ -168,6 +168,16 @@
     .docs-content h3 {
       scroll-margin-top: 1rem;
     }
+    .docs-content img {
+      display: block;
+      max-width: 760px;
+      width: 100%;
+      max-height: 540px;
+      height: auto;
+      margin: 0.75rem auto;
+      border: 1px solid #D9D3C7;
+      border-radius: 4px;
+    }
 
     .main-container {
       display: flex;
@@ -741,17 +751,19 @@
     @media (max-width: 1280px) {
       .cluster-grid { grid-template-columns: 1fr 1fr; }
     }
-    .cluster-grid .field {
+    .cluster-grid .field,
+    .field {
       display: flex;
       flex-direction: column;
       gap: 4px;
     }
-    .cluster-grid .field label {
+    .cluster-grid .field label,
+    .field label {
       font-family: "Times New Roman", Times, serif;
       font-size: 9.5px;
       letter-spacing: 0.06em;
       text-transform: uppercase;
-      color: #9A968E;
+      color: #4A4742;
       font-weight: 500;
       margin-bottom: 0;
     }
@@ -1040,6 +1052,8 @@
   window.morans_i = null;
   // Gene Expression Visualization
   window.geneExpressionOverlay = null;
+  window.qcMetricOverlay = null;
+  window.lastDifferentialExpressionResult = null;
   window.barcodeToSpotMap = null;
   // Cell-Type Composition
   window.clusterCellTypeComposition = null;
@@ -1235,6 +1249,24 @@
             </div>
           </div>
 
+          <!-- QC metric visualization -->
+          <div class="viz-column" style="margin-bottom: 1rem;">
+            <h3 style="margin-top: 0;">QC Metrics Visualization</h3>
+            <div class="step-action" style="align-items: flex-end;">
+              <div class="field">
+                <label for="cmbQCMetric">QC metric</label>
+                <select id="cmbQCMetric" style="width: 220px;">
+                  <option value="n_features">Number of Features</option>
+                  <option value="n_counts">Number of UMIs</option>
+                  <option value="percent_mitochondrial">Mitochondrial Percentage</option>
+                </select>
+              </div>
+              <button type="button" id="btnVisualizeQCMetric" class="load-data-btn">Display QC Metric</button>
+              <button type="button" id="btnGenerateQCViolin" class="load-data-btn">Generate Violin Plot</button>
+              <span id="qcPlotStatus" class="step-status"></span>
+            </div>
+          </div>
+
           <!-- Cluster Settings -->
           <div class="viz-column" style="margin-bottom: 1rem;">
             <h3 style="margin-top: 0;">Seurat Cluster Settings</h3>
@@ -1385,6 +1417,38 @@
                 <button id="btnGeneVisualize" style="display: none;">Visualize</button>
               </div>
 
+            </div>
+          </div>
+
+          <!-- Differential Genes -->
+          <div class="viz-column" style="margin-bottom: 1rem;">
+            <h3 style="margin-top: 0;">Differential Genes</h3>
+            <div style="display: flex; align-items: flex-end; gap: 0.75rem; flex-wrap: wrap;">
+              <div>
+                <label for="spnDETopN" style="font-size: 0.75rem;">Top N genes</label>
+                <input type="number" id="spnDETopN" value="50" min="1" style="width: 100px;" />
+              </div>
+              <button type="button" id="btnRunDE">Run Differential Expression</button>
+              <button type="button" id="btnExportDE">Export DE Table (CSV)</button>
+              <span id="deStatus" class="step-status"></span>
+            </div>
+            <div style="max-height: 260px; overflow: auto; border: 1px solid #ddd; margin-top: 0.75rem;">
+              <table style="width: 100%; border-collapse: collapse; font-size: 11px;">
+                <thead>
+                  <tr>
+                    <th style="padding: 6px 8px; border-bottom: 1px solid #eee; text-align: left;">Gene</th>
+                    <th style="padding: 6px 8px; border-bottom: 1px solid #eee; text-align: right;">log2FC</th>
+                    <th style="padding: 6px 8px; border-bottom: 1px solid #eee; text-align: right;">Adj. p-value</th>
+                    <th style="padding: 6px 8px; border-bottom: 1px solid #eee; text-align: right;">Mean A Expr. (CP10k)</th>
+                    <th style="padding: 6px 8px; border-bottom: 1px solid #eee; text-align: right;">Mean B Expr. (CP10k)</th>
+                    <th style="padding: 6px 8px; border-bottom: 1px solid #eee; text-align: right;">% A (Spot Detected)</th>
+                    <th style="padding: 6px 8px; border-bottom: 1px solid #eee; text-align: right;">% B (Spot Detected)</th>
+                  </tr>
+                </thead>
+                <tbody id="deResultBody">
+                  <tr><td colspan="7" style="padding: 8px; color: #777;">Run differential expression to see results.</td></tr>
+                </tbody>
+              </table>
             </div>
           </div>
 
@@ -2420,6 +2484,46 @@
       Plotly.newPlot("spatialPlot", [trace], layout, { displaylogo: false, responsive: true });
     }
 
+    // Draw QC Metric Overlay
+    function drawTissueWithQCMetric(imageUrl, imageWidth, imageHeight) {
+      buildClusterLegend(null);
+      var overlay = window.qcMetricOverlay;
+      if (!overlay) return;
+
+      var layout = buildTissueLayout(imageUrl, imageWidth, imageHeight);
+      var barcodeWithValue = [];
+      for (var i = 0; i < overlay.barcode.length; i++) {
+        barcodeWithValue.push([overlay.barcode[i], overlay.value[i]]);
+      }
+
+      var trace = {
+        type: "scatter",
+        mode: "markers",
+        x: overlay.x.map(Number),
+        y: overlay.y.map(Number),
+        marker: {
+          size: 6,
+          opacity: 0.8,
+          color: overlay.value,
+          colorscale: "Viridis",
+          showscale: true,
+          colorbar: {
+            title: { text: overlay.label, side: "right" },
+            thickness: 12,
+            len: 0.6
+          }
+        },
+        customdata: barcodeWithValue,
+        hovertemplate: "barcode=%{customdata[0]}<br>" + overlay.label + "=%{customdata[1]:.3f}<extra></extra>"
+      };
+
+      var canvas = document.getElementById("freeHandCanvas");
+      canvas.width = canvas.clientWidth;
+      canvas.height = canvas.clientHeight;
+      window.currentImageSize = { width: imageWidth, height: imageHeight };
+      Plotly.newPlot("spatialPlot", [trace], layout, { displaylogo: false, responsive: true });
+    }
+
     // Draw Deconvolution Proportions per Top Group
     function drawTissueWithDeconvolutionProportions(imageUrl, imageWidth, imageHeight) {
       buildClusterLegend(null);
@@ -2552,6 +2656,8 @@
           drawTissueWithDeconvolutionProportions(imageUrl, w, h);
         } else if (window.spotColorMode == "gene_expression") {
           drawTissueWithGeneExpression(imageUrl, w, h);
+        } else if (window.spotColorMode == "qc_metric") {
+          drawTissueWithQCMetric(imageUrl, w, h);
         } else {
           drawTissueWithSpots(imageUrl, w, h, spots);
         }
@@ -3202,6 +3308,7 @@
       window.clusterSpots = null;
       window.seuratClusterSpots = null;
       window.barcodeToSpotMap = null;
+      clearQCMetricOverlay();
       refreshTissueSpotOverlay();
       updateFileUploadButtons();
     });
@@ -3251,6 +3358,7 @@
         window.clusterSpots = null;
         window.seuratClusterSpots = null;
         window.barcodeToSpotMap = null;
+        clearQCMetricOverlay();
         refreshTissueSpotOverlay();
         statusEl.textContent = "Upload successful";
       } catch (err) {
@@ -3277,6 +3385,7 @@
       statusEl.textContent = "Upload successful";
       window.h5Uploaded = true;
       window.barcodeToSpotMap = null;
+      clearQCMetricOverlay();
       updateFileUploadButtons();
     });
 
@@ -3584,9 +3693,196 @@
             document.getElementById("statusPositions").textContent.replace(/\d+ spots[^)]*/, data.n_spots + " spots (after QC)");
         }
         window.barcodeToSpotMap = null;
+        clearQCMetricOverlay();
         refreshTissueSpotOverlay();
       } catch (err) {
         alert("Apply failed: " + (err.message || err));
+      }
+    });
+
+    function clearQCMetricOverlay() {
+      window.qcMetricOverlay = null;
+      if (window.spotColorMode == "qc_metric") {
+        window.spotColorMode = "Discrete";
+      }
+      var statusEl = document.getElementById("qcPlotStatus");
+      if (statusEl) statusEl.textContent = "";
+    }
+
+    function getQCMetricLabel(metric) {
+      if (metric == "n_features") return "Number of Features";
+      if (metric == "n_counts") return "Number of UMIs";
+      if (metric == "percent_mitochondrial") return "Mitochondrial Percentage";
+      return metric;
+    }
+
+    function getSelectedQCROIGroups() {
+      var groups = [];
+      var roi = window.roiList.filter(function(r) {return r.show;});
+      roi.forEach(function(selected) {
+        var barcodes = [];
+        selected.spots.forEach(function(s) {barcodes.push(s.barcode);});
+        groups.push({label: selected.label, barcodes: barcodes});
+      });
+      return groups;
+    }
+
+    function getUniqueQCBarcodes(groups) {
+      var seen = {};
+      var barcodes = [];
+      groups.forEach(function(group) {
+        group.barcodes.forEach(function(barcode) {
+          if (seen[barcode]) return;
+          seen[barcode] = true;
+          barcodes.push(barcode);
+        });
+      });
+      return barcodes;
+    }
+
+    async function fetchQCMetricSpots(barcodes) {
+      var response = await fetch(PYTHON_API + "/qc_metrics", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({barcodes: barcodes || []})
+      });
+      var data = await response.json();
+      if (!response.ok || data.error) {
+        throw new Error(data.error || "QC metric request failed");
+      }
+      return data.spots || [];
+    }
+
+    // Show one QC metric on the tissue spots. Visible ROIs limit which spots are shown.
+    document.getElementById("btnVisualizeQCMetric").addEventListener("click", async function() {
+      var metric = document.getElementById("cmbQCMetric").value;
+      var label = getQCMetricLabel(metric);
+      var groups = getSelectedQCROIGroups();
+      var barcodes = getUniqueQCBarcodes(groups);
+      var statusEl = document.getElementById("qcPlotStatus");
+      if (groups.length > 0 && barcodes.length == 0) {
+        statusEl.textContent = "Selected ROI has no spots.";
+        alert("Selected ROI has no spots to visualize.");
+        return;
+      }
+      statusEl.textContent = "Loading QC metrics...";
+
+      try {
+        var spots = await fetchQCMetricSpots(barcodes);
+        if (!spots.length) {
+          statusEl.textContent = "No QC spots found.";
+          alert("No spots found for QC visualization.");
+          return;
+        }
+
+        var x = [];
+        var y = [];
+        var spotBarcodes = [];
+        var values = [];
+        for (var i = 0; i < spots.length; i++) {
+          x.push(Number(spots[i].x));
+          y.push(Number(spots[i].y));
+          spotBarcodes.push(spots[i].barcode);
+          values.push(Number(spots[i][metric]));
+        }
+
+        window.qcMetricOverlay = {
+          label: label,
+          x: x,
+          y: y,
+          barcode: spotBarcodes,
+          value: values
+        };
+        window.spotColorMode = "qc_metric";
+        refreshTissueSpotOverlay();
+
+        if (groups.length > 0) {
+          statusEl.textContent = "Showing " + label + " for " + spots.length + " ROI spots.";
+        } else {
+          statusEl.textContent = "Showing " + label + " for " + spots.length + " spots.";
+        }
+      } catch (err) {
+        statusEl.textContent = "QC visualization failed.";
+        alert("QC visualization error: " + (err.message || err));
+      }
+    });
+
+    // Generate a QC violin plot. If ROIs are visible, each ROI becomes one violin group.
+    document.getElementById("btnGenerateQCViolin").addEventListener("click", async function() {
+      var metric = document.getElementById("cmbQCMetric").value;
+      var label = getQCMetricLabel(metric);
+      var groups = getSelectedQCROIGroups();
+      var requestedBarcodes = getUniqueQCBarcodes(groups);
+      var statusEl = document.getElementById("qcPlotStatus");
+      if (groups.length > 0 && requestedBarcodes.length == 0) {
+        statusEl.textContent = "Selected ROI has no spots.";
+        alert("Selected ROI has no spots for the QC violin plot.");
+        return;
+      }
+      statusEl.textContent = "Preparing QC violin plot...";
+
+      try {
+        var spots = await fetchQCMetricSpots(requestedBarcodes);
+        if (!spots.length) {
+          statusEl.textContent = "No QC spots found.";
+          alert("No spots found for QC violin plot.");
+          return;
+        }
+
+        var metricByBarcode = {};
+        for (var i = 0; i < spots.length; i++) {
+          metricByBarcode[spots[i].barcode] = Number(spots[i][metric]);
+        }
+
+        if (groups.length == 0) {
+          groups = [{label: "All spots", barcodes: spots.map(function(s) {return s.barcode;})}];
+        }
+
+        var xs = [];
+        var ys = [];
+        groups.forEach(function(group) {
+          group.barcodes.forEach(function(barcode) {
+            if (metricByBarcode[barcode] == null) return;
+            xs.push(group.label);
+            ys.push(metricByBarcode[barcode]);
+          });
+        });
+
+        var win = window.open("", "_blank", "width=800,height=600,left=100,top=80,scrollbars=yes,resizable=yes");
+        if (!win) { alert("Allow pop-ups for this page."); return; }
+        var doc = win.document;
+        doc.open();
+        var parts = [];
+        parts.push("<!DOCTYPE html><html><head><meta charset=\"UTF-8\"><title>QC Violin</title></" + "head>");
+        parts.push("<body style=\"margin:0;font-family:sans-serif;\"><div id=\"plot\" style=\"width:100%;height:100vh;\"></" + "div></" + "body></" + "html>");
+        doc.write(parts.join(""));
+        doc.close();
+
+        var plotlyScript = doc.createElement("script");
+        plotlyScript.src = "https://cdn.plot.ly/plotly-2.27.0.min.js";
+        plotlyScript.onload = function() {
+          win.Plotly.newPlot("plot",
+            [{
+              type: "violin",
+              x: xs,
+              y: ys,
+              name: label,
+              box: {visible: true},
+              meanline: {visible: true}
+            }],
+            {
+              title: "QC violin plot: " + label,
+              xaxis: {title: groups.length > 1 ? "ROI" : ""},
+              yaxis: {title: label}
+            },
+            {scrollZoom: true, displayModeBar: true, responsive: true, displaylogo: false, toImageButtonOptions: {format: "png", filename: "qc_violin", scale: 3}}
+          );
+        };
+        doc.head.appendChild(plotlyScript);
+        statusEl.textContent = "QC violin plot opened.";
+      } catch (err) {
+        statusEl.textContent = "QC violin plot failed.";
+        alert("QC violin error: " + (err.message || err));
       }
     });
 
@@ -4008,6 +4304,134 @@
 
       window.spotColorMode = "gene_expression";
       refreshTissueSpotOverlay();
+    });
+
+    function getBarcodesFromROI(roi) {
+      var barcodes = [];
+      for (var i = 0; i < roi.spots.length; i++) {
+        barcodes.push(roi.spots[i].barcode);
+      }
+      return barcodes;
+    }
+
+    function getSelectedROIsForDE() {
+      var selectedRois = [];
+      for (var i = 0; i < window.roiList.length; i++) {
+        if (window.roiList[i].show == true) {
+          selectedRois.push(window.roiList[i]);
+        }
+      }
+      return selectedRois;
+    }
+
+    function showDEResults(data) {
+      var resultBody = document.getElementById("deResultBody");
+      var resultRows = data.results;
+      if (!resultRows || resultRows.length == 0) {
+        resultBody.innerHTML = '<tr><td colspan="7" style="padding: 8px; color: #777;">No differential genes returned.</td></tr>';
+        return;
+      }
+
+      var tableRows = [];
+      for (var i = 0; i < resultRows.length; i++) {
+        var row = resultRows[i];
+        tableRows.push(
+          "<tr>" +
+            "<td style='padding:6px 8px;border-bottom:1px solid #eee;text-align:left;'>" + row.gene + "</td>" +
+            "<td style='padding:6px 8px;border-bottom:1px solid #eee;text-align:right;'>" + row.log2fc + "</td>" +
+            "<td style='padding:6px 8px;border-bottom:1px solid #eee;text-align:right;'>" + row.pval_adj + "</td>" +
+            "<td style='padding:6px 8px;border-bottom:1px solid #eee;text-align:right;'>" + row.mean_group_a + "</td>" +
+            "<td style='padding:6px 8px;border-bottom:1px solid #eee;text-align:right;'>" + row.mean_group_b + "</td>" +
+            "<td style='padding:6px 8px;border-bottom:1px solid #eee;text-align:right;'>" + row.pct_group_a + "</td>" +
+            "<td style='padding:6px 8px;border-bottom:1px solid #eee;text-align:right;'>" + row.pct_group_b + "</td>" +
+          "</tr>"
+        );
+      }
+      resultBody.innerHTML = tableRows.join("");
+    }
+
+    document.getElementById("btnRunDE").addEventListener("click", async function() {
+      var selectedRois = getSelectedROIsForDE();
+      if (selectedRois.length < 2) {
+        alert("Please select 2 ROIs before running differential expression.");
+        return;
+      }
+      if (selectedRois.length > 2) {
+        alert("Please select only 2 ROIs before running differential expression.");
+        return;
+      }
+
+      var topNGenes = parseInt(document.getElementById("spnDETopN").value, 10);
+      if (isNaN(topNGenes) || topNGenes < 1) {
+        topNGenes = 50;
+      }
+
+      var roiA = selectedRois[0];
+      var roiB = selectedRois[1];
+      var groupABarcodes = getBarcodesFromROI(roiA);
+      var groupBBarcodes = getBarcodesFromROI(roiB);
+      if (groupABarcodes.length == 0 || groupBBarcodes.length == 0) {
+        alert("Both selected ROIs need at least one spot.");
+        return;
+      }
+
+      var statusEl = document.getElementById("deStatus");
+      statusEl.textContent = "Running differential expression...";
+      try {
+        var response = await fetch(PYTHON_API + "/differential_expression", {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({
+            group_a_barcodes: groupABarcodes,
+            group_b_barcodes: groupBBarcodes,
+            group_a_label: roiA.label,
+            group_b_label: roiB.label,
+            top_n_genes: topNGenes
+          })
+        });
+        var data = await response.json();
+        if (!response.ok || data.error) {
+          alert(data.error || "Differential expression failed.");
+          statusEl.textContent = "DE failed.";
+          return;
+        }
+
+        window.lastDifferentialExpressionResult = data;
+        showDEResults(data);
+        statusEl.textContent = data.group_a_label + " (" + data.n_group_a + " spots) vs " + data.group_b_label + " (" + data.n_group_b + " spots)";
+      } catch (err) {
+        statusEl.textContent = "DE failed.";
+        alert("Differential expression error: " + (err.message || err));
+      }
+    });
+
+    document.getElementById("btnExportDE").addEventListener("click", function() {
+      var data = window.lastDifferentialExpressionResult;
+      if (!data || !data.results || data.results.length == 0) {
+        alert("Run differential expression first.");
+        return;
+      }
+
+      var rows = ["gene,log2fc,pval,pval_adj,mean_group_a,mean_group_b,pct_group_a,pct_group_b"];
+      for (var i = 0; i < data.results.length; i++) {
+        var row = data.results[i];
+        rows.push([
+          row.gene,
+          row.log2fc,
+          row.pval,
+          row.pval_adj,
+          row.mean_group_a,
+          row.mean_group_b,
+          row.pct_group_a,
+          row.pct_group_b
+        ].join(","));
+      }
+
+      var blob = new Blob([rows.join("\n")], {type: "text/csv"});
+      var a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "differential_genes.csv";
+      a.click();
     });
 
     // Graph Filter options

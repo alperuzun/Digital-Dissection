@@ -4,7 +4,7 @@ import numpy as np
 from flask import jsonify, request
 
 from app_ctx import app
-from core_expression import compute_de, compute_expr_from_barcode_idxs, log1p_base
+from core_expression import compute_de, compute_de_between_two_groups, compute_expr_from_barcode_idxs, log1p_base
 from state import norm_barcode, state
 
 
@@ -114,7 +114,7 @@ def violinplot():
         for roi in barcode_idxs_per_roi:
             counts = state.gene_matrix[gene_idx, np.array(roi)].astype(float)
             libsize = state.libsize_per_barcode[np.array(roi)].astype(float)
-            cp10k = np.where(libsize > 0, 1e4 * counts / libsize, 0.0)
+            cp10k = np.where(libsize > 0, 10000 * counts / libsize, 0.0)
             gene_data.append(log1p_base(cp10k, log_base).tolist())
         gene_plot.append(gene_data)
 
@@ -165,6 +165,72 @@ def gene_lookup():
         )
 
     return jsonify({"status": "ok", "results": results})
+
+
+def convert_barcodes_to_matrix_columns(barcodes):
+    barcode_columns = []
+    already_added_barcodes = set()
+
+    if barcodes is None:
+        barcodes = []
+
+    for barcode in barcodes:
+        normalized_barcode = norm_barcode(barcode)
+        if normalized_barcode in already_added_barcodes:
+            continue
+        if normalized_barcode in state.barcode_to_idx:
+            barcode_columns.append(state.barcode_to_idx[normalized_barcode])
+            already_added_barcodes.add(normalized_barcode)
+
+    return barcode_columns
+
+
+@app.route("/differential_expression", methods=["POST"])
+def differential_expression():
+    if state.gene_matrix is None or not state.barcode_list:
+        return jsonify({"error": "Load molecule_info.h5 first"}), 400
+
+    data = request.get_json(silent=True)
+    if data is None:
+        data = {}
+
+    group_a_barcodes = data.get("group_a_barcodes", [])
+    group_b_barcodes = data.get("group_b_barcodes", [])
+    group_a_label = data.get("group_a_label", "Group A")
+    group_b_label = data.get("group_b_label", "Group B")
+    top_n_genes = data.get("top_n_genes", 50)
+    if top_n_genes is None:
+        top_n_genes = 50
+    top_n_genes = int(top_n_genes)
+
+    group_a_columns = convert_barcodes_to_matrix_columns(group_a_barcodes)
+    group_b_columns = convert_barcodes_to_matrix_columns(group_b_barcodes)
+
+    if len(group_a_columns) == 0:
+        return jsonify({"error": "Group A has no matching spots."}), 400
+    if len(group_b_columns) == 0:
+        return jsonify({"error": "Group B has no matching spots."}), 400
+
+    group_a_set = set(group_a_columns)
+    group_b_columns_without_overlap = []
+    for group_b_column in group_b_columns:
+        if group_b_column not in group_a_set:
+            group_b_columns_without_overlap.append(group_b_column)
+
+    if len(group_b_columns_without_overlap) == 0:
+        return jsonify({"error": "Group B only contains spots that are already in Group A."}), 400
+
+    results = compute_de_between_two_groups(group_a_columns, group_b_columns_without_overlap, top_n_genes)
+    return jsonify(
+        {
+            "status": "ok",
+            "group_a_label": group_a_label,
+            "group_b_label": group_b_label,
+            "n_group_a": len(group_a_columns),
+            "n_group_b": len(group_b_columns_without_overlap),
+            "results": results,
+        }
+    )
 
 
 @app.route("/export_roi_expression", methods=["POST"])

@@ -7,11 +7,16 @@ from app_ctx import app
 from state import norm_barcode, state
 
 
-def compute_qc_mask(min_features, max_features, max_counts, max_percent_mt, matrix, gene_names):
+def compute_qc_metrics(matrix, gene_names):
     total_counts = matrix.sum(axis=0)
     features_per_barcode = (matrix > 0).sum(axis=0)
     mitochondrial_mask = np.array([gene.upper().startswith("MT-") for gene in gene_names])
     percent_mitochondrial = np.where(total_counts > 0, 100.0 * matrix[mitochondrial_mask].sum(axis=0) / total_counts, 0.0)
+    return total_counts, features_per_barcode, percent_mitochondrial
+
+
+def compute_qc_mask(min_features, max_features, max_counts, max_percent_mt, matrix, gene_names):
+    total_counts, features_per_barcode, percent_mitochondrial = compute_qc_metrics(matrix, gene_names)
     keep = (features_per_barcode >= min_features) & (features_per_barcode <= max_features) & (total_counts <= max_counts) & (percent_mitochondrial <= max_percent_mt)
     stats = {
         "low_feat": int((features_per_barcode < min_features).sum()),
@@ -57,6 +62,55 @@ def qc_preview():
     n_keep = int(keep.sum())
 
     return jsonify({"n_total": n_total, "n_keep": n_keep, "n_removed": n_total - n_keep, "stats": stats})
+
+
+@app.route("/qc_metrics", methods=["POST"])
+def qc_metrics():
+    if state.gene_matrix is None or not state.barcode_list:
+        return jsonify({"error": "Load molecule_info.h5 first"}), 400
+    if state.coords_df is None:
+        return jsonify({"error": "Load spot positions first"}), 400
+
+    data = request.get_json(silent=True) or {}
+    requested_barcodes = data.get("barcodes") or []
+    requested_set = set(norm_barcode(barcode) for barcode in requested_barcodes)
+
+    total_counts, features_per_barcode, percent_mitochondrial = compute_qc_metrics(state.gene_matrix, state.gene_names)
+    coord_by_barcode = {}
+    for _, row in state.coords_df.iterrows():
+        coord_by_barcode[norm_barcode(row["barcode"])] = row
+
+    rows = []
+    for idx, barcode in enumerate(state.barcode_list):
+        key = norm_barcode(barcode)
+        if requested_set and key not in requested_set:
+            continue
+        if key not in coord_by_barcode:
+            continue
+
+        coord = coord_by_barcode[key]
+        rows.append(
+            {
+                "barcode": str(coord["barcode"]),
+                "x": float(coord["x"]),
+                "y": float(coord["y"]),
+                "n_features": int(features_per_barcode[idx]),
+                "n_counts": int(total_counts[idx]),
+                "percent_mitochondrial": float(percent_mitochondrial[idx]),
+            }
+        )
+
+    return jsonify(
+        {
+            "status": "ok",
+            "metrics": {
+                "n_features": "Number of Features",
+                "n_counts": "Number of UMIs",
+                "percent_mitochondrial": "Mitochondrial Percentage",
+            },
+            "spots": rows,
+        }
+    )
 
 
 @app.route("/qc_apply", methods=["POST"])
