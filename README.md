@@ -71,6 +71,10 @@ You can adjust these thresholds and preview how many barcodes are kept before ap
 
 ![QC filter dialog showing thresholds and results preview.](Webtool/documentation_screenshots/QCFilter.png)
 
+Once the filter has been applied, the **QC Metrics Visualization** panel below lets you inspect kept spots. Pick a metric, **Number of Features**, **Number of UMIs**, or **Mitochondrial Percentage**, then click **Display QC Metric** to color the tissue spots, or **Generate Violin Plot** for a pop-out distribution view.
+
+![QC Metrics Visualization.](Webtool/documentation_screenshots/QCDisplay.png)
+
 ## Clustering
 
 Clustering is configured just below the data loading panel on the **Cluster Selection** tab. The available methods depend on what you included at build time:
@@ -102,6 +106,24 @@ The gene filter dropdown lets you exclude mitochondrial, ribosomal, LINC, LOC, O
 From this tab you can generate bar charts, heatmaps, and violin plots, or use **Gene Lookup** to search individual gene symbols and visualize them spatially. All outputs export to CSV or PNG image.
 
 ![Example ROI output: bar chart for top 30 genes.](Webtool/documentation_screenshots/BarChart.png)
+
+## Differential Expression
+
+The **Differential Genes** panel on the **ROI Analysis** tab identifies genes that are differentially expressed between two sets of spots. Choose a comparison mode and the number of top genes to return:
+
+- **Comparison mode**: ROI vs ROI, ROI vs rest, or Cluster vs Cluster. The Cluster vs Cluster mode shows two cluster dropdowns once it's selected.
+- **Top N genes**: how many top-ranked genes to keep in the results table (default **50**).
+
+Click **Run Differential Expression** to compute the table. Each row reports:
+
+- **log2FC**: log<sub>2</sub> fold change between the two groups' mean CP10K-normalized expression
+- **Adj. p-value**: Benjamini–Hochberg FDR-adjusted p-value from a two-sided Wilcoxon rank-sum test
+- **Mean A / Mean B**: mean CP10K-normalized expression in each group
+- **% A / % B**: percentage of spots in each group where the gene was detected (raw count > 0)
+
+Genes are ranked by adjusted p-value, smallest first. Click **Export DE Table (CSV)** to save the full results.
+
+![Differential Genes panel comparing two ROIs.](Webtool/documentation_screenshots/DEAnalysis.png)
 
 ## PPI Analysis and Drug Repurposing
 

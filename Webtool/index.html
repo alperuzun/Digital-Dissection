@@ -820,6 +820,13 @@
       text-overflow: ellipsis;
     }
 
+    .clusterLegend .legend-item.selected {
+      font-weight: 600;
+      background: #f4f1eb;
+      border-radius: 3px;
+      padding-left: 3px;
+    }
+
     .clusterLegend .legend-swatch {
       width: 10px;
       height: 10px;
@@ -1425,12 +1432,30 @@
             <h3 style="margin-top: 0;">Differential Genes</h3>
             <div style="display: flex; align-items: flex-end; gap: 0.75rem; flex-wrap: wrap;">
               <div>
+                <label for="cmbDEMode" style="font-size: 0.75rem;">Comparison mode</label>
+                <select id="cmbDEMode" style="width: 100px;">
+                  <option value="roi_vs_roi">ROI vs ROI</option>
+                  <option value="roi_vs_rest">ROI vs rest</option>
+                  <option value="cluster_vs_cluster">Cluster vs Cluster</option>
+                </select>
+              </div>
+              <div>
                 <label for="spnDETopN" style="font-size: 0.75rem;">Top N genes</label>
-                <input type="number" id="spnDETopN" value="50" min="1" style="width: 100px;" />
+                <input type="number" id="spnDETopN" value="50" min="1" style="width: 80px;" />
               </div>
               <button type="button" id="btnRunDE">Run Differential Expression</button>
               <button type="button" id="btnExportDE">Export DE Table (CSV)</button>
               <span id="deStatus" class="step-status"></span>
+            </div>
+            <div id="deClusterControls" style="display: none; align-items: flex-end; gap: 0.75rem; margin-top: 0.5rem;">
+              <div>
+                <label for="cmbDEClusterA" style="font-size: 0.75rem;">Cluster A</label>
+                <select id="cmbDEClusterA" style="width: 120px;"></select>
+              </div>
+              <div>
+                <label for="cmbDEClusterB" style="font-size: 0.75rem;">Cluster B</label>
+                <select id="cmbDEClusterB" style="width: 120px;"></select>
+              </div>
             </div>
             <div style="max-height: 260px; overflow: auto; border: 1px solid #ddd; margin-top: 0.75rem;">
               <table style="width: 100%; border-collapse: collapse; font-size: 11px;">
@@ -2317,7 +2342,11 @@
               customdata: group.bc,
               hovertemplate: displayLabel + "<br>barcode=%{customdata}<extra></extra>"
             });
-            legendItems.push({color: markerColor, label: displayLabel});
+            if (isDeconvolutionMode()) {
+              legendItems.push({color: markerColor, label: displayLabel});
+            } else {
+              legendItems.push({color: markerColor, label: displayLabel, clusterId: clusterID});
+            }
           }
 
         // Cluster selected — cell-type composition view
@@ -2403,7 +2432,11 @@
               customdata: group.bc,
               hovertemplate: displayLabel + "<br>barcode=%{customdata}<extra></extra>"
             });
-            legendItems.push({color: markerColor, label: displayLabel});
+            if (isDeconvolutionMode()) {
+              legendItems.push({color: markerColor, label: displayLabel});
+            } else {
+              legendItems.push({color: markerColor, label: displayLabel, clusterId: clusterID});
+            }
           }
         }
 
@@ -2720,7 +2753,17 @@
       legendHtml += '<div class="legend-body">';
       for (var idx = 0; idx < legendItems.length; idx++) {
         var legendRow = legendItems[idx];
-        legendHtml += '<div class="legend-item">'
+        var selectedClass = "";
+        var clusterAttribute = "";
+        var cursorStyle = "";
+        if (legendRow.clusterId !== undefined && legendRow.clusterId !== null) {
+          clusterAttribute = ' data-cluster-id="' + legendRow.clusterId + '"';
+          cursorStyle = ' style="cursor:pointer;"';
+          if (window.selectedClusterId !== null && window.selectedClusterId !== undefined && String(window.selectedClusterId) === String(legendRow.clusterId)) {
+            selectedClass = " selected";
+          }
+        }
+        legendHtml += '<div class="legend-item' + selectedClass + '"' + clusterAttribute + cursorStyle + '>'
           + '<span class="legend-swatch" style="background:' + legendRow.color + ';"></span>'
           + "<span>" + legendRow.label + "</span>"
           + "</div>";
@@ -2737,6 +2780,24 @@
       var btn = legendEl.querySelector(".legend-toggle");
       if (btn) btn.innerHTML = legendEl.classList.contains("collapsed") ? "\u002B" : "\u2212";
     }
+
+    document.getElementById("floatingLegend").addEventListener("click", function(e) {
+      var legendRow = e.target.closest("[data-cluster-id]");
+      if (!legendRow) return;
+
+      var clusterId = legendRow.getAttribute("data-cluster-id");
+      if (window.selectedClusterId !== null && window.selectedClusterId !== undefined && String(window.selectedClusterId) === String(clusterId)) {
+        window.selectedClusterId = null;
+      } else {
+        window.selectedClusterId = clusterId;
+      }
+
+      window.selectedDominantCellType = null;
+      window.spotColorMode = "Discrete";
+      refreshTissueSpotOverlay();
+      updateDEClusterDropdowns();
+      updateChatContextStatus();
+    });
 
     // Updated functions for canvas size
     function getPlotGeometry() {
@@ -4324,6 +4385,107 @@
       return selectedRois;
     }
 
+    async function getAllBarcodesForDE() {
+      var response = await fetch(PYTHON_API + "/barcodes", {method: "GET"});
+      var data = await response.json();
+      return data.barcodes;
+    }
+
+    function removeGroupAFromGroupB(groupABarcodes, groupBBarcodes) {
+      var groupASet = {};
+      var cleanedGroupB = [];
+
+      for (var i = 0; i < groupABarcodes.length; i++) {
+        groupASet[String(groupABarcodes[i])] = true;
+      }
+
+      for (var j = 0; j < groupBBarcodes.length; j++) {
+        if (!groupASet[String(groupBBarcodes[j])]) {
+          cleanedGroupB.push(groupBBarcodes[j]);
+        }
+      }
+
+      return cleanedGroupB;
+    }
+
+    function getClusterIdsForDE() {
+      var clusterIds = [];
+      var seenClusterIds = {};
+
+      if (!window.clusterSpots || !window.clusterSpots.cluster) {
+        return clusterIds;
+      }
+
+      for (var i = 0; i < window.clusterSpots.cluster.length; i++) {
+        var clusterId = String(window.clusterSpots.cluster[i]);
+        if (!seenClusterIds[clusterId]) {
+          seenClusterIds[clusterId] = true;
+          clusterIds.push(clusterId);
+        }
+      }
+
+      clusterIds.sort(function(a, b) { return Number(a) - Number(b); });
+      return clusterIds;
+    }
+
+    function getClusterBarcodesForDE(clusterId) {
+      var barcodes = [];
+
+      if (!window.clusterSpots || !window.clusterSpots.barcode || !window.clusterSpots.cluster) {
+        return barcodes;
+      }
+
+      for (var i = 0; i < window.clusterSpots.barcode.length; i++) {
+        if (String(window.clusterSpots.cluster[i]) == String(clusterId)) {
+          barcodes.push(window.clusterSpots.barcode[i]);
+        }
+      }
+
+      return barcodes;
+    }
+
+    function updateDEClusterDropdowns() {
+      var clusterASelect = document.getElementById("cmbDEClusterA");
+      var clusterBSelect = document.getElementById("cmbDEClusterB");
+      if (!clusterASelect || !clusterBSelect) return;
+
+      clusterASelect.innerHTML = "";
+      clusterBSelect.innerHTML = "";
+
+      var clusterIds = getClusterIdsForDE();
+      for (var i = 0; i < clusterIds.length; i++) {
+        var optionA = document.createElement("option");
+        optionA.value = clusterIds[i];
+        optionA.textContent = "Cluster " + clusterIds[i];
+        clusterASelect.appendChild(optionA);
+
+        var optionB = document.createElement("option");
+        optionB.value = clusterIds[i];
+        optionB.textContent = "Cluster " + clusterIds[i];
+        clusterBSelect.appendChild(optionB);
+      }
+
+      if (window.selectedClusterId !== null && window.selectedClusterId !== undefined) {
+        clusterASelect.value = String(window.selectedClusterId);
+      }
+
+      if (clusterBSelect.options.length > 1 && String(clusterBSelect.value) == String(clusterASelect.value)) {
+        clusterBSelect.selectedIndex = 1;
+      }
+    }
+
+    function updateDEModeDisplay() {
+      var mode = document.getElementById("cmbDEMode").value;
+      var clusterControls = document.getElementById("deClusterControls");
+
+      if (mode == "cluster_vs_cluster") {
+        clusterControls.style.display = "flex";
+        updateDEClusterDropdowns();
+      } else {
+        clusterControls.style.display = "none";
+      }
+    }
+
     function showDEResults(data) {
       var resultBody = document.getElementById("deResultBody");
       var resultRows = data.results;
@@ -4351,27 +4513,64 @@
     }
 
     document.getElementById("btnRunDE").addEventListener("click", async function() {
+      var mode = document.getElementById("cmbDEMode").value;
       var selectedRois = getSelectedROIsForDE();
-      if (selectedRois.length < 2) {
-        alert("Please select 2 ROIs before running differential expression.");
-        return;
-      }
-      if (selectedRois.length > 2) {
-        alert("Please select only 2 ROIs before running differential expression.");
-        return;
-      }
-
       var topNGenes = parseInt(document.getElementById("spnDETopN").value, 10);
       if (isNaN(topNGenes) || topNGenes < 1) {
         topNGenes = 50;
       }
 
-      var roiA = selectedRois[0];
-      var roiB = selectedRois[1];
-      var groupABarcodes = getBarcodesFromROI(roiA);
-      var groupBBarcodes = getBarcodesFromROI(roiB);
+      var groupABarcodes = [];
+      var groupBBarcodes = [];
+      var groupALabel = "";
+      var groupBLabel = "";
+
+      if (mode == "roi_vs_roi") {
+        if (selectedRois.length != 2) {
+          alert("Please select 2 ROIs for ROI vs ROI differential expression.");
+          return;
+        }
+
+        groupABarcodes = getBarcodesFromROI(selectedRois[0]);
+        groupBBarcodes = getBarcodesFromROI(selectedRois[1]);
+        groupALabel = selectedRois[0].label;
+        groupBLabel = selectedRois[1].label;
+      }
+
+      if (mode == "roi_vs_rest") {
+        if (selectedRois.length != 1) {
+          alert("Please select 1 ROI for ROI vs rest differential expression.");
+          return;
+        }
+
+        groupABarcodes = getBarcodesFromROI(selectedRois[0]);
+        var allBarcodes = await getAllBarcodesForDE();
+        groupBBarcodes = removeGroupAFromGroupB(groupABarcodes, allBarcodes);
+        groupALabel = selectedRois[0].label;
+        groupBLabel = "Rest";
+      }
+
+      if (mode == "cluster_vs_cluster") {
+        if (!window.clusterSpots || !window.clusterSpots.barcode) {
+          alert("Please run or display clustering first.");
+          return;
+        }
+
+        var clusterA = document.getElementById("cmbDEClusterA").value;
+        var clusterB = document.getElementById("cmbDEClusterB").value;
+        if (String(clusterA) == String(clusterB)) {
+          alert("Please choose 2 different clusters.");
+          return;
+        }
+
+        groupABarcodes = getClusterBarcodesForDE(clusterA);
+        groupBBarcodes = getClusterBarcodesForDE(clusterB);
+        groupALabel = "Cluster " + clusterA;
+        groupBLabel = "Cluster " + clusterB;
+      }
+
       if (groupABarcodes.length == 0 || groupBBarcodes.length == 0) {
-        alert("Both selected ROIs need at least one spot.");
+        alert("Both groups need at least one spot.");
         return;
       }
 
@@ -4384,8 +4583,8 @@
           body: JSON.stringify({
             group_a_barcodes: groupABarcodes,
             group_b_barcodes: groupBBarcodes,
-            group_a_label: roiA.label,
-            group_b_label: roiB.label,
+            group_a_label: groupALabel,
+            group_b_label: groupBLabel,
             top_n_genes: topNGenes
           })
         });
@@ -4433,6 +4632,12 @@
       a.download = "differential_genes.csv";
       a.click();
     });
+
+    document.getElementById("cmbDEMode").addEventListener("change", function() {
+      updateDEModeDisplay();
+    });
+
+    updateDEModeDisplay();
 
     // Graph Filter options
     document.getElementById('btnGraphFilterOptions').addEventListener('click', function(event) {
@@ -4529,6 +4734,7 @@
         window.selectedClusterId = null;
         window.spotColorMode = 'Discrete';
         refreshTissueSpotOverlay();
+        updateDEClusterDropdowns();
       })
       .catch(function(err) {
         console.error("Clustering error:", err);
@@ -4547,6 +4753,7 @@
       window.selectedClusterId = null;
       window.spotColorMode = 'Discrete';
       refreshTissueSpotOverlay();
+      updateDEClusterDropdowns();
     });
 
     // Run BANKSY cluster button
@@ -4597,6 +4804,7 @@
         window.selectedClusterId = null;
         window.spotColorMode = 'Discrete';
         refreshTissueSpotOverlay();
+        updateDEClusterDropdowns();
       })
       .catch(function(err) {
         console.error("BANKSY clustering error:", err);
@@ -4615,6 +4823,7 @@
       window.selectedClusterId = null;
       window.spotColorMode = 'Discrete';
       refreshTissueSpotOverlay();
+      updateDEClusterDropdowns();
     });
 
     // Gene Filter Proteinarium options
