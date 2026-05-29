@@ -472,7 +472,41 @@
       border-radius: 4px;
     }
 
-    .roi-section-preview img:only-child {
+    .roi-preview-card {
+      min-width: 160px;
+      min-height: 120px;
+      display: flex;
+      flex-direction: column;
+      gap: 0.35rem;
+      padding: 0.4rem;
+      background: #FAF8F4;
+      border: 1px solid #D9D3C7;
+      border-radius: 6px;
+      box-sizing: border-box;
+    }
+
+    .roi-preview-title {
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: #374151;
+    }
+
+    .roi-preview-card img {
+      flex: 1 1 auto;
+      min-height: 0;
+      width: 100%;
+      height: 100%;
+      background: #fff;
+    }
+
+    .roi-preview-annotation {
+      min-height: 1rem;
+      font-size: 0.7rem;
+      color: #555;
+      overflow-wrap: anywhere;
+    }
+
+    .roi-preview-card:only-child {
       min-height: 100%;
       width: 100%;
     }
@@ -930,13 +964,51 @@
     /* ROI List */
     .roi-row {
       display: flex;
-      align-items: flex-start;
+      align-items: center;
       gap: 0.5rem;
-      padding: 0.25rem 0;
+      padding: 0.35rem 0;
       border-radius: 4px;
+      flex-wrap: wrap;
     }
     .roi-row:hover {
       background-color: #e0e0e0;
+    }
+    .roi-select-label {
+      display: flex;
+      align-items: center;
+      gap: 0.35rem;
+      margin: 0;
+      font-size: 0.75rem;
+      white-space: nowrap;
+    }
+    .roi-name {
+      flex: 0 0 60px;
+      font-size: 0.75rem;
+      line-height: 1.2;
+    }
+    .roi-annotation-field {
+      flex: 1 1 180px;
+      display: flex;
+      align-items: center;
+      gap: 0.35rem;
+      min-width: 180px;
+      margin: 0;
+      font-size: 0.75rem;
+    }
+    .roi-annotation-field > span {
+      color: #555;
+      white-space: nowrap;
+      line-height: 1.2;
+    }
+    .roi-annotation-input {
+      width: 100%;
+      min-width: 120px;
+      padding: 0.25rem 0.35rem;
+      border: 1px solid #ccc;
+      border-radius: 4px;
+      box-sizing: border-box;
+      font: inherit;
+      font-size: 0.75rem;
     }
 
     /* Visualization Grid */
@@ -2182,6 +2254,72 @@
                 "</div>"
             );
         }
+    }
+
+    function escapeHtml(value) {
+      return String(value == null ? "" : value)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    function formatROIAnnotation(annotation) {
+      var text = String(annotation || "").trim();
+      return text ? "Annotation: " + text : "No annotation";
+    }
+
+    function buildROIRowHTML(roi) {
+      var checkedAttr = roi.show ? " checked" : "";
+      return "<div class='roi-row' id='roi-" + roi.id + "'>" +
+          "<label class='roi-select-label'>" +
+            "<input type='checkbox' class='roi-show-cb'" + checkedAttr + " data-roi-id='" + roi.id + "' />" +
+            " Selected" +
+          "</label>" +
+          "<span class='roi-name'>" + escapeHtml(roi.label) + "</span>" +
+          "<label class='roi-annotation-field'>" +
+            "<span>Annotation</span>" +
+            "<input type='text' class='roi-annotation-input' data-roi-id='" + roi.id + "' value='" + escapeHtml(roi.annotation || "") + "' placeholder='Add annotation' />" +
+          "</label>" +
+          "<button type='button' class='roi-delete-btn' data-roi-id='" + roi.id + "'>Delete</button>" +
+        "</div>";
+    }
+
+    function updateROIPreviewAnnotation(id) {
+      var roi = window.roiList.find(function(r) { return r.id == id; });
+      var card = document.querySelector(".roi-preview-card[data-roi-id='" + id + "']");
+      if (!roi || !card) return;
+      var annotation = card.querySelector(".roi-preview-annotation");
+      if (annotation) annotation.textContent = formatROIAnnotation(roi.annotation);
+    }
+
+    function appendROIPreviewCard(roi, imageUrl) {
+      var previewContainer = document.getElementById("roiSectionPreview");
+      var existingCard = previewContainer.querySelector(".roi-preview-card[data-roi-id='" + roi.id + "']");
+      if (existingCard) existingCard.remove();
+
+      var card = document.createElement("div");
+      card.className = "roi-preview-card";
+      card.setAttribute("data-roi-id", roi.id);
+
+      var title = document.createElement("div");
+      title.className = "roi-preview-title";
+      title.textContent = roi.label;
+
+      var img = document.createElement("img");
+      img.src = imageUrl;
+      img.setAttribute("data-roi-id", roi.id);
+      img.style.objectFit = "contain";
+
+      var annotation = document.createElement("div");
+      annotation.className = "roi-preview-annotation";
+      annotation.textContent = formatROIAnnotation(roi.annotation);
+
+      card.appendChild(title);
+      card.appendChild(img);
+      card.appendChild(annotation);
+      previewContainer.appendChild(card);
     }
 
 
@@ -3575,25 +3713,17 @@
                 label: "ROI" + (window.roiList.length + 1),
                 polygon: polygon.map(function(p) {return {x: p.x, y: p.y};}),
                 spots: spotsInside,
-                show: true};
+                show: true,
+                annotation: ""};
 
       window.roiList.push(roi)
 
       // Add element to ROI list (identified by roi.id)
       var ROIlist = document.getElementById("roiListContainer");
-      var checkedAttr = roi.show ? ' checked' : '';
 
       ROIlist.insertAdjacentHTML('beforeend',
-        "<div class='roi-row' id='roi-" + roi.id + "'>" +
-          "<label style='display: flex; align-items: left; gap: 0.5rem;'>" +
-            "<input type='checkbox' class='roi-show-cb'" + checkedAttr + " data-roi-id='" + roi.id + "' />" +
-            " Selected" +
-          "</label>" +
-          "<span style='flex: 1;'>" + roi.label + "</span>" +
-          "<button type='button' class='roi-delete-btn' data-roi-id='" + roi.id + "'>Delete</button>" +
-        "</div>");
+        buildROIRowHTML(roi));
 
-      var preview_container = document.getElementById("roiSectionPreview");
       fetch(PYTHON_API + "/upload_roi", {
         method: "POST",
         headers: {"Content-Type": "application/json"},
@@ -3604,13 +3734,7 @@
       })
       .then(function(blob) {
         var url = URL.createObjectURL(blob);
-        var img = document.createElement("img");
-        img.src = url;
-        img.setAttribute("data-roi-id", roi.id);
-        img.style.width = "100%";
-        img.style.height = "100%";
-        img.style.objectFit = "contain";
-        preview_container.appendChild(img);
+        appendROIPreviewCard(roi, url);
       });
 
       drawFreeHandSelection();
@@ -3624,11 +3748,11 @@
       var id = parseInt(e.target.getAttribute("data-roi-id"), 10);
       var roi = window.roiList.find(function(r) {return r.id == id;});
       var preview_container = document.getElementById("roiSectionPreview");
-      var existingImg = preview_container.querySelector("img[data-roi-id='" + id + "']");
+      var existingCard = preview_container.querySelector(".roi-preview-card[data-roi-id='" + id + "']");
       if (!roi) return;
       roi.show = e.target.checked;
       // Upload ROI image if checkbox is checked
-      if (e.target.checked && !existingImg) {
+      if (e.target.checked && !existingCard) {
         fetch(PYTHON_API + "/upload_roi", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -3639,24 +3763,28 @@
         })
         .then(function(blob) {
           var url = URL.createObjectURL(blob);
-          var img = document.createElement("img");
-          img.src = url;
-          img.setAttribute("data-roi-id", id);
-          img.style.width = "100%";
-          img.style.height = "100%";
-          img.style.objectFit = "contain";
-          preview_container.appendChild(img);
+          appendROIPreviewCard(roi, url);
         });
-      } else if (e.target.checked && existingImg) {
-        existingImg.style.display = "";
+      } else if (e.target.checked && existingCard) {
+        existingCard.style.display = "";
       } else {
-        if (existingImg) {
-          existingImg.style.display = "none";
+        if (existingCard) {
+          existingCard.style.display = "none";
         }
       }
       drawFreeHandSelection(true);
       updateFloatingROIList();
       updateChatContextStatus();
+    });
+
+    // ROI annotation text
+    document.getElementById("roiListContainer").addEventListener("input", function(e) {
+      if (!e.target.classList.contains("roi-annotation-input")) return;
+      var id = parseInt(e.target.getAttribute("data-roi-id"), 10);
+      var roi = window.roiList.find(function(r) {return r.id == id;});
+      if (!roi) return;
+      roi.annotation = e.target.value;
+      updateROIPreviewAnnotation(id);
     });
 
     // ROI delete
@@ -3668,8 +3796,8 @@
       window.roiList.splice(idx, 1);
       var row = document.getElementById("roi-" + id);
       if (row) row.remove();
-      var img = document.querySelector("img[data-roi-id='" + id + "']");
-      if (img) img.remove();
+      var card = document.querySelector(".roi-preview-card[data-roi-id='" + id + "']");
+      if (card) card.remove();
       drawFreeHandSelection(true);
       updateFloatingROIList();
       updateChatContextStatus();

@@ -107,6 +107,10 @@ From this tab you can generate bar charts, heatmaps, and violin plots, or use **
 
 ![Example ROI output: bar chart for top 30 genes.](documentation_screenshots/BarChart.png)
 
+Each saved ROI includes an editable **Annotation** field in the ROI list. The cropped preview with labels are shown in the ROI Plates tab.
+
+![Adding an annotation to a saved ROI.](documentation_screenshots/ROIAnnotation.png)
+
 ## Differential Expression
 
 The **Differential Genes** panel on the **ROI Analysis** tab identifies genes that are differentially expressed between two sets of spots. Choose a comparison mode and the number of top genes to return:
