@@ -1987,7 +1987,7 @@
     }
 
     function exportConfigFile() {
-      fetch('http://127.0.0.1:7000/export', {
+      fetch('http://127.0.0.1:7050/export', {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({parameters: getCurrentParameters()})
@@ -2013,7 +2013,7 @@
 
     function exitTool() {
       if (!confirm('Exit and tear down containers? Session data will be erased.')) return;
-      fetch('http://127.0.0.1:7000/shutdown', {
+      fetch('http://127.0.0.1:7050/shutdown', {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({})

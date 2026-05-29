@@ -656,6 +656,6 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    server = ThreadingHTTPServer(("127.0.0.1", 7000), Handler)
-    print("Wizard running at http://127.0.0.1:7000")
+    server = ThreadingHTTPServer(("127.0.0.1", 7050), Handler)
+    print("Wizard running at http://127.0.0.1:7050")
     server.serve_forever()

@@ -22,11 +22,11 @@ The tool will launch without an API key, but the Chat Exploration feature won't 
 From the `Digital-Dissection` folder, run the start script:
 
 ```bash
-./start.sh
+bash start.sh
 
 ```
 
-This opens the **Pipeline Builder** at [127.0.0.1:7000](http://127.0.0.1:7000) in your browser.
+This opens the **Pipeline Builder** at [127.0.0.1:7050](http://127.0.0.1:7050) in your browser.
 
 > **Note:** Please allow pop-ups for your browser for the tool to run correctly.
 

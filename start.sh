@@ -33,14 +33,14 @@ trap cleanup EXIT
 echo ""
 echo "Digital Dissection"
 echo "Press Ctrl+C or click Exit Tool to finish session."
-echo "Open http://127.0.0.1:7000 in your browser."
+echo "Open http://127.0.0.1:7050 in your browser."
 echo ""
 
 python wizard/server.py &
 WIZARD_PID=$!
 
 if command -v open >/dev/null 2>&1; then
-    open "http://127.0.0.1:7000" >/dev/null 2>&1 || true
+    open "http://127.0.0.1:7050" >/dev/null 2>&1 || true
 fi
 
 wait $WIZARD_PID
