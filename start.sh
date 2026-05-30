@@ -37,6 +37,14 @@ echo "Open http://127.0.0.1:7050 in your browser."
 echo ""
 
 PYTHON_BIN="$(command -v python3 || command -v python)"
+
+if ! "$PYTHON_BIN" -c "import yaml, jinja2" 2>/dev/null; then
+    echo "Installing wizard dependencies (PyYAML, Jinja2)..."
+    "$PYTHON_BIN" -m pip install --quiet --user -r wizard/requirements.txt 2>/dev/null \
+        || "$PYTHON_BIN" -m pip install --quiet --user --break-system-packages -r wizard/requirements.txt \
+        || { echo "Failed to install wizard dependencies. Run manually: $PYTHON_BIN -m pip install -r wizard/requirements.txt"; exit 1; }
+fi
+
 "$PYTHON_BIN" wizard/server.py &
 WIZARD_PID=$!
 

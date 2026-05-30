@@ -4,7 +4,7 @@ Digital Dissection is a browser tool for analyzing Visium spatial transcriptomic
 
 ## Requirements
 
-Digital Dissection runs inside Docker. You will need [Docker Desktop](https://www.docker.com/products/docker-desktop/) installed on your system before launching the tool. No other local dependencies are required.
+Digital Dissection runs inside Docker. You will need [Docker Desktop](https://www.docker.com/products/docker-desktop/) and Python 3.9+ installed on your system before launching the tool. On first launch, `start.sh` will install the wizard's two Python dependencies (PyYAML and Jinja2) into your user site-packages automatically.
 
 The pipeline builder shows a live estimate of image size, build cache, RAM, and build time as you select methods. To clear the build cache, run (note: this will clear all Docker build cache on your system, not just Digital Dissection's):
 
