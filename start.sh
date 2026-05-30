@@ -36,7 +36,8 @@ echo "Press Ctrl+C or click Exit Tool to finish session."
 echo "Open http://127.0.0.1:7050 in your browser."
 echo ""
 
-python wizard/server.py &
+PYTHON_BIN="$(command -v python3 || command -v python)"
+"$PYTHON_BIN" wizard/server.py &
 WIZARD_PID=$!
 
 if command -v open >/dev/null 2>&1; then
