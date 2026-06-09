@@ -151,7 +151,7 @@ Deconvolution estimates cell-type proportions per spot using [CARD](https://gith
 - **Tissue type:** For example, lung, liver, breast, prostate, or bladder. Note: GSEA c8 currently supports Lung and Liver only; the other tissue options are hidden when GSEA c8 is selected.
 - **CARD parameters:** tune as needed
 
->> **Note:** Custom reference uploads are limited to 2 GB. For custom scRNA-seq references, upload a counts file and a metadata file (in `.tsv`, `.csv`, `.gz` formats), then specify the barcode, cell type, and sample column names before running deconvolution.
+> **Note:** For custom scRNA-seq references, upload a counts file and a metadata file (in `.tsv`, `.csv`, `.gz` formats), then specify the barcode, cell type, and sample column names before running deconvolution. Large references may take significantly longer processing time.
 
 ![Configuring CARD deconvolution.](documentation_screenshots/Deconvolution.png)
 
