@@ -31,8 +31,7 @@ class DataState:
         self.rois: List[Dict] = []
         self.h5_path: Optional[str] = None
         self.h5_is_10x: bool = False
-        self.reference_rnaseq_metadata_path: Optional[str] = None
-        self.reference_rnaseq_count_path: Optional[str] = None
+        self.reference_scrnaseq_dir: Optional[str] = None
         self.barcode_to_cluster: Dict[str, str] = {}
         self.job_id: Optional[str] = None
         self.custom_reference_path: Optional[str] = None

@@ -4,9 +4,11 @@ Digital Dissection is a browser tool for analyzing Visium spatial transcriptomic
 
 ## Requirements
 
-Digital Dissection runs inside Docker. You will need [Docker Desktop](https://www.docker.com/products/docker-desktop/) and Python 3.9+ installed on your system before launching the tool. On first launch, `start.sh` will install the wizard's two Python dependencies (PyYAML and Jinja2) into your user site-packages automatically.
+Digital Dissection runs inside Docker. You will need [Docker Desktop](https://www.docker.com/products/docker-desktop/) and Python 3.9+ installed on your system before launching the tool.
 
-The pipeline builder shows a live estimate of image size, build cache, RAM, and build time as you select methods. To clear the build cache, run (note: this will clear all Docker build cache on your system, not just Digital Dissection's):
+> **Note:** On first launch, `start.sh` will install the wizard's two Python dependencies (PyYAML and Jinja2 from `wizard/requirements.txt`) into your user site-packages automatically.
+
+The pipeline builder shows a live estimate of image size, build cache, RAM, and build time as you select methods. Before your first build, we recommend you open **Docker Desktop → Settings → Resources** and set **Memory** to the **Recommended Docker RAM** shown in the pipeline builder. To clear the build cache, run (note: this will clear all Docker build cache on your system, not just Digital Dissection's):
 
 ```bash
 docker builder prune -a
@@ -145,9 +147,11 @@ Below the PPI panel, **Drug Repurposing** identifies hub genes from each Protein
 
 Deconvolution estimates cell-type proportions per spot using [CARD](https://github.com/YingMa0107/CARD). You will need to configure:
 
-- **Annotation source:** Cell Marker 2.0, GSEA c8, Cell Taxonomy, or upload your own `.RData`/`.rds` reference
+- **Annotation source:** Cell Marker 2.0, GSEA c8, Cell Taxonomy, or upload your own `.csv`, `.csv.gz`, or `.rds` marker reference
 - **Tissue type:** For example, lung, liver, breast, prostate, or bladder. Note: GSEA c8 currently supports Lung and Liver only; the other tissue options are hidden when GSEA c8 is selected.
 - **CARD parameters:** tune as needed
+
+>> **Note:** Custom reference uploads are limited to 2 GB. For custom scRNA-seq references, upload a counts file and a metadata file (in `.tsv`, `.csv`, `.gz` formats), then specify the barcode, cell type, and sample column names before running deconvolution.
 
 ![Configuring CARD deconvolution.](documentation_screenshots/Deconvolution.png)
 
@@ -171,5 +175,7 @@ The **Chat Exploration** tab provides a conversational AI interface that sees yo
 ![Chat Exploration.](documentation_screenshots/AIChat.png)
 
 ## Bugs & Suggestions
+
+> **Session logs:** Session logs are under `data/logs/session-*`.
 
 Please report any bugs or suggestions through GitHub. Thank you for checking out the tool!

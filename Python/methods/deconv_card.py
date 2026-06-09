@@ -32,10 +32,6 @@ MARKER_LIST_PATH_CELLTAXONOMY_PROSTATE = os.environ.get("MARKER_LIST_PATH_CELLTA
 MARKER_LIST_PATH_GSEA_C8_LIVER = os.environ.get("MARKER_LIST_PATH_GSEA_C8_LIVER")
 MARKER_LIST_PATH_GSEA_C8_LUNG  = os.environ.get("MARKER_LIST_PATH_GSEA_C8_LUNG")
 
-REFERENCE_DIRECTORY = os.environ.get("REFERENCE_DIRECTORY", "")
-REFERENCE_COUNT_FILE = os.environ.get("REFERENCE_COUNT_FILE", "RNA_rawcounts_matrix.rds")
-REFERENCE_METADATA_FILE = os.environ.get("REFERENCE_METADATA_FILE", "metadata.csv")
-
 
 MARKER_LIST_PATHS = {
     ("CellMarker2", "Lung"): MARKER_LIST_PATH_CELLMARKER2_LUNG,
@@ -55,25 +51,87 @@ MARKER_LIST_PATHS = {
 
 @app.route("/upload_reference", methods=["POST"])
 def upload_reference():
-    if "reference_file" not in request.files:
-        return jsonify({"error": "No file provided"}), 400
+    reference_type = request.form.get("reference_type", "marker")
 
-    file = request.files["reference_file"]
-    if file.filename == "":
-        return jsonify({"error": "No file selected"}), 400
+    if reference_type == "scrnaseq":
+        if state.job_id is None:
+            state.job_id = f"job_{int(time.time())}"
 
-    if state.job_id is None:
-        state.job_id = f"job_{int(time.time())}"
+        ref_dir = os.path.join(WEBTOOL_JOB_DIR, state.job_id, "custom_scrnaseq_reference")
+        os.makedirs(ref_dir, exist_ok=True)
+        state.reference_scrnaseq_dir = ref_dir
 
-    job_dir = os.path.join(WEBTOOL_JOB_DIR, state.job_id, "custom_reference")
-    os.makedirs(job_dir, exist_ok=True)
+        part = request.form.get("scrnaseq_part")
 
-    save_path = os.path.join(job_dir, file.filename)
-    file.save(save_path)
+        if part == "counts":
+            f = request.files.get("sc_counts_file")
+            if not f or f.filename == "":
+                return jsonify({"error": "No counts file selected."}), 400
 
-    state.custom_reference_path = save_path
+            path = os.path.join(ref_dir, f.filename)
+            f.save(path)
 
-    return jsonify({"status": "success", "filename": file.filename})
+            sep = "," if ".csv" in f.filename.lower() else "\t"
+            df = pd.read_csv(path, sep=sep, index_col=0, compression="gzip" if path.endswith(".gz") else None)
+            mat = csc_matrix(df.to_numpy(dtype=np.float64))
+
+            mmwrite(os.path.join(ref_dir, "counts.mtx"), mat)
+            with open(os.path.join(ref_dir, "genes.tsv"), "w") as out:
+                for gene in df.index.astype(str):
+                    out.write(f"{gene}\t{gene}\n")
+            with open(os.path.join(ref_dir, "barcodes.tsv"), "w") as out:
+                for bc in df.columns.astype(str):
+                    out.write(f"{bc}\n")
+
+            cache = os.path.join(ref_dir, "reference_cache.rds")
+            if os.path.exists(cache):
+                os.remove(cache)
+
+            return jsonify({"status": "success", "filename": f.filename})
+
+        if part == "meta":
+            f = request.files.get("sc_meta_file")
+            if not f or f.filename == "":
+                return jsonify({"error": "No metadata file selected."}), 400
+
+            path = os.path.join(ref_dir, f.filename)
+            f.save(path)
+
+            sep = "," if ".csv" in f.filename.lower() else "\t"
+            meta_path = os.path.join(ref_dir, "meta.csv")
+            pd.read_csv(path, sep=sep, compression="gzip" if path.endswith(".gz") else None).to_csv(meta_path, index=False)
+
+            cache = os.path.join(ref_dir, "reference_cache.rds")
+            if os.path.exists(cache):
+                os.remove(cache)
+
+            return jsonify({"status": "success", "filename": f.filename})
+
+        return jsonify({"error": "Unknown scrnaseq upload type."}), 400
+
+    else:
+
+        if "reference_file" not in request.files:
+            return jsonify({"error": "No file provided"}), 400
+
+        file = request.files["reference_file"]
+        if file.filename == "":
+            return jsonify({"error": "No file selected"}), 400
+        if file.filename.lower().endswith((".rdata", ".rda")):
+            return jsonify({"error": "RData uploads are not supported for custom marker references. Use .csv, .csv.gz, or .rds files."}), 400
+
+        if state.job_id is None:
+            state.job_id = f"job_{int(time.time())}"
+
+        job_dir = os.path.join(WEBTOOL_JOB_DIR, state.job_id, "custom_reference")
+        os.makedirs(job_dir, exist_ok=True)
+
+        save_path = os.path.join(job_dir, file.filename)
+        file.save(save_path)
+
+        state.custom_reference_path = save_path
+
+        return jsonify({"status": "success", "filename": file.filename})
 
 
 @app.route("/run_CARD", methods=["POST"])
@@ -90,16 +148,12 @@ def run_CARD():
 
     min_count_gene = float(data.get("min_count_gene"))
     min_count_spot = float(data.get("min_count_spot"))
-    min_markers = int(data.get("min_markers", 3))
+    min_markers = int(data.get("min_markers", 20))
     topK = int(data.get("topK", 50))
 
+    deconvolution_mode = data.get("deconvolutionMode", "MarkerReference")
     annotationMethod = data.get("annotationMethod")
     tissueType = data.get("tissueType")
-
-    if annotationMethod == "CustomReference":
-        marker_list_path = state.custom_reference_path
-    else:
-        marker_list_path = MARKER_LIST_PATHS[(annotationMethod, tissueType)]
 
     if state.h5_is_10x:
         payload = {
@@ -112,8 +166,11 @@ def run_CARD():
             "min_count_spot": min_count_spot or 5,
             "min_markers": min_markers,
             "topK": topK,
-            "markerList": marker_list_path,
+            "deconvolutionMode": deconvolution_mode,
+            "annotationMethod": annotationMethod,
+            "tissueType": tissueType,
         }
+
     else:
         sparse_mat = csc_matrix(state.gene_matrix)
         mtx_path = os.path.join(job_dir, "counts.mtx")
@@ -133,13 +190,49 @@ def run_CARD():
             "mtx_path": mtx_path,
             "genes_path": genes_path,
             "barcodes_path": barcodes_path,
+            "read_barcodes": state.barcode_list,
             "coords_path": coords_path,
             "job_id": job_id,
             "min_count_gene": min_count_gene or 100,
             "min_count_spot": min_count_spot or 5,
             "min_markers": min_markers,
-            "markerList": marker_list_path,
+            "topK": topK,
+            "deconvolutionMode": deconvolution_mode,
+            "annotationMethod": annotationMethod,
+            "tissueType": tissueType,
         }
+
+    if deconvolution_mode == "MarkerReference":
+        if annotationMethod == "CustomReference":
+            marker_list_path = state.custom_reference_path
+        else:
+            marker_list_path = MARKER_LIST_PATHS[(annotationMethod, tissueType)]
+
+        payload.update({
+            "markerList": marker_list_path,
+        })
+
+    elif deconvolution_mode == "scRNAseqReference":
+        ref_dir = state.reference_scrnaseq_dir
+
+        if not ref_dir or not os.path.isfile(os.path.join(ref_dir, "counts.mtx")):
+            return jsonify({"error": "Please upload a counts file first."}), 400
+        if not os.path.isfile(os.path.join(ref_dir, "meta.csv")):
+            return jsonify({"error": "Please upload a metadata file first."}), 400
+
+        barcode_varname = (data.get("scBarcodeColumn") or "").strip()
+        ct_varname = (data.get("scCellTypeColumn") or "").strip()
+        sample_varname = (data.get("scSampleColumn") or "").strip()
+
+        if not barcode_varname or not ct_varname or not sample_varname:
+            return jsonify({"error": "Please provide barcode, cell type, and sample column names."}), 400
+
+        payload.update({
+            "sc_reference_dir": ref_dir,
+            "barcode_varname": barcode_varname,
+            "ct_varname": ct_varname,
+            "sample_varname": sample_varname,
+        })
 
     try:
         r = requests.post(f"{R_URL}/run_CARD", json=payload, timeout=2600)

@@ -1,6 +1,6 @@
 services:
   r-api:
-    image: digital-dissection-r-api:cfg-db3ed359
+    image: digital-dissection-r-api:cfg-14e8bc5f
     pull_policy: never
     build:
       context: .
@@ -13,7 +13,7 @@ services:
     - 8000:8000
     restart: unless-stopped
   python-api:
-    image: digital-dissection-python-api:cfg-db3ed359
+    image: digital-dissection-python-api:cfg-14e8bc5f
     pull_policy: never
     build:
       context: .

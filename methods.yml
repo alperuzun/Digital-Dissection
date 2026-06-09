@@ -21,7 +21,7 @@ base:
   image: 0.70
   build_cache: 2.0
   memory: 4
-  build_time: 10
+  build_time: 4
   python:
     version: "3.12"
     always_copy:
@@ -188,7 +188,7 @@ methods:
       image: 0.80
       build_cache: 2.6
       memory: 8
-      build_time: 28
+      build_time: 12
 
   - id: cluster_banksy
     task: clustering
@@ -227,11 +227,11 @@ methods:
       image: 0.45
       build_cache: 1.5
       memory: 8
-      build_time: 18
+      build_time: 6
 
   - id: deconv_card
     task: deconvolution
-    label: CARD reference-free deconvolution
+    label: CARD deconvolution
     requires:
       - cluster_seurat
     code:
@@ -267,6 +267,9 @@ methods:
         - repo: YingMa0107/CARD
           ref: 2d64b91abb5cdd0c7f576b1c5d4727c84e7c93a0
           package: CARD
+        - repo: xuranw/MuSiC
+          ref: f21fe67f5670d5e9fca0ad7550abaae3423eb59c
+          package: MuSiC
     compose:
       environment:
         python-api:
@@ -297,11 +300,40 @@ methods:
       deconvolution_options:
         - value: CARD
           label: CARD
+          route: /run_CARD
+          modes:
+            - value: MarkerReference
+              label: Marker Reference
+              references:
+                - value: CellMarker2
+                  label: Cell Marker 2.0
+                  tissues: [Lung, Liver, Breast, Prostate, Bladder]
+                  custom: false
+                - value: GSEA
+                  label: GSEA
+                  tissues: [Lung, Liver]
+                  custom: false
+                - value: CellTaxonomy
+                  label: Cell Taxonomy
+                  tissues: [Lung, Liver, Breast, Prostate, Bladder]
+                  custom: false
+                - value: CustomReference
+                  label: Custom Reference
+                  tissues: []
+                  custom: true
+
+            - value: scRNAseqReference
+              label: scRNA-seq Reference
+              references:
+                - value: CustomScRNAseq
+                  label: Custom scRNA-seq Reference
+                  tissues: []
+                  custom: true
     estimates:
       image: 0.30
       build_cache: 1.0
       memory: 6
-      build_time: 8
+      build_time: 4
 
   - id: ppi_proteinarium
     task: ppi
@@ -355,7 +387,7 @@ methods:
       image: 0.22
       build_cache: 0.3
       memory: 4
-      build_time: 5
+      build_time: 3
 
   - id: chat
     task: chat

@@ -21,3 +21,4 @@ Webtool/config/
 
 # Runtime job outputs
 data/jobs/
+data/logs/

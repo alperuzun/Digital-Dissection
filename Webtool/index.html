@@ -1139,8 +1139,12 @@
   window.spotDominantType = null;
   window.clusterCellTypes = null;
   window.selectedDominantCellType = null;
-  // Tissue type for deconvolution marker list selection
-  window.tissueTypeData = 'Lung';
+  // Reference uploads
+  window.customScRNAseqCountsUploaded = false;
+  window.customScRNAseqMetaUploaded = false;
+  window.customMarkerReferenceUploaded = false;
+  // Browser Logs
+  window.browserLog = [];
 </script>
 
 <body>
@@ -1151,7 +1155,7 @@
   <header class="app-header">
     <div class="brand">
       <span class="brand-mark">Digital Dissection</span>
-      <span class="brand-sub">Visium Spatial Workbench | Version 0.2.0</span>
+      <span class="brand-sub">Spatial Workbench | Version 0.2.0</span>
     </div>
     <div class="header-actions">
       <button type="button" id="viewDocumentationBtn" class="load-data-btn">View Documentation</button>
@@ -1643,45 +1647,57 @@
             <div id="DeconvolutionAnalysisContainer" style="min-height: 200px;">
 
                 <p class="hint" style="font-size: 0.7rem; line-height: 1.35; margin: 0 0 0.5rem 0; color: #555; max-width: 52rem;">
-                  <strong>Annotation:</strong> Annotation use preset marker gene references.
-                  For <strong>Custom Reference</strong>, upload one <code>.RData</code> or <code>.rds</code> file. Required format: cell type in column A and marker genes in column B (or equivalent marker-list structure).
+                  <strong>Marker Reference:</strong> Annotation options include preset marker gene references.
+                  For <strong>Custom Marker Reference</strong>, upload one <code>.csv</code>, <code>.csv.gz</code>, or <code>.rds</code> file. Required CSV format: cell type in column A and marker genes in column B.
+                  For <strong>Custom scRNA-seq Reference</strong>, upload expression count and metadata files (in <code>.tsv</code>, <code>.csv</code>, <code>.gz</code> formats). Set the barcode, cell type, and sample column names below before running deconvolution.
                 </p>
 
                 <div style="display: flex; flex-wrap: nowrap; gap: 0.6rem; align-items: flex-end; overflow-x: auto;">
-                <div style="flex: 0 0 auto;">
-                  <label for="cmbAnnotationMethod" style="font-size: 0.75rem;">Annotation Method</label>
-                  <select id="cmbAnnotationMethod" style="width: 140px; max-width: 100%; box-sizing: border-box;">
-                  <option value="CellMarker2">Cell Marker 2.0</option>
-                  <option value="GSEA">GSEA</option>
-                  <option value="CellTaxonomy">Cell Taxonomy</option>
-                  <option value="CustomReference">Custom Reference</option>
-                  </select>
-                </div>
-                <div style="flex: 0 0 auto;">
-                  <label for="cmbTissueType" style="font-size: 0.75rem;">Tissue Type</label>
-                  <select id="cmbTissueType" style="width: 140px; max-width: 100%; box-sizing: border-box;">
-                  <option value="Lung">Lung</option>
-                  <option value="Liver">Liver</option>
-                  <option value="Breast">Breast</option>
-                  <option value="Prostate">Prostate</option>
-                  <option value="Bladder">Bladder</option>
-                  </select>
-                </div>
-                <div style="flex: 0 0 auto;">
+
+                  <div style="flex: 0 0 auto;">
                     <label for="cmbDeconvolutionMethod" style="font-size: 0.75rem;">Deconvolution Method</label>
-                    <select id="cmbDeconvolutionMethod" style="width: 140px; max-width: 100%; box-sizing: border-box;">
-                    <option value="CARD" selected>CARD</option>
+                    <select id="cmbDeconvolutionMethod" style="width: 130px; max-width: 100%; box-sizing: border-box;">
                     </select>
-                </div>
+                  </div>
+
+                  <div style="flex: 0 0 auto;">
+                    <label for="cmbDeconvolutionMode" style="font-size: 0.75rem;">Deconvolution Mode</label>
+                    <select id="cmbDeconvolutionMode" style="width: 130px; max-width: 100%; box-sizing: border-box;">
+                    </select>
+                  </div>
+
+                  <div style="flex: 0 0 auto;">
+                    <label for="cmbAnnotationMethod" style="font-size: 0.75rem;">Reference</label>
+                    <select id="cmbAnnotationMethod" style="width: 130px; max-width: 100%; box-sizing: border-box;">
+                    </select>
+                  </div>
+
+                  <div style="flex: 0 0 auto;">
+                    <label for="cmbTissueType" style="font-size: 0.75rem;">Tissue Type</label>
+                    <select id="cmbTissueType" style="width: 130px; max-width: 100%; box-sizing: border-box;">
+                    </select>
+                  </div>
+
                 </div>
 
-                <input type="file" id="inputReferenceFile" style="display:none;" accept=".RData,.rdata,.rds"/>
-                <button type="button" id="btnUploadReferenceFile" class="load-data-btn" style="margin-top: 10px; display: none;">Upload Reference File</button>
+                <input type="file" id="inputReferenceFile" style="display:none;" accept=".csv,.csv.gz,.rds"/>
+                <button type="button" id="btnUploadReferenceFile" class="load-data-btn" style="margin-top: 10px; display: none;">
+                  Upload Marker Reference File
+                </button>
+
+                <input type="file" id="inputScRNAseqCountsFile" style="display:none;" accept=".tsv,.csv,.txt,.gz"/>
+                <input type="file" id="inputScRNAseqMetaFile" style="display:none;" accept=".tsv,.csv,.txt,.gz"/>
+                <button type="button" id="btnUploadScRNAseqCountsFile" class="load-data-btn" style="margin-top: 10px; display: none;">
+                  Upload Counts File
+                </button>
+                <button type="button" id="btnUploadScRNAseqMetaFile" class="load-data-btn" style="margin-top: 10px; display: none;">
+                  Upload Metadata File
+                </button>
 
                 <button type="button" id="btnRunSpatialDomainDetection" class="load-data-btn" style="margin-top: 10px;">Run Deconvolution</button>
 
                 <!-- CARD settings -->
-                <div id="CARDSettings" style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px 16px; margin-top: 10px; align-items: center;">
+                <div id="CARDSettings" style="display: grid; grid-template-columns: 1fr 1fr; gap: 6px 16px; margin-top: 10px; align-items: start;">
                   <div>
                       <label for="spnMinCountGeneCARD" style="font-size: 0.75rem;">Min count per gene</label>
                       <input type="number" id="spnMinCountGeneCARD" value="100" style="width: 200px;"/>
@@ -1701,6 +1717,22 @@
                       <label for="spnTopKCARD" style="font-size: 0.75rem;">Top K genes for statistical testing</label>
                       <input type="number" id="spnTopKCARD" value="50" style="width: 200px;"/>
                   </div>
+
+                  <div id="scRNAseqBarcodeColumnRow" style="display: none;">
+                    <label for="txtScRNAseqBarcodeColumn" style="font-size: 0.75rem;">scRNA-seq metadata barcode column name</label>
+                    <input type="text" id="txtScRNAseqBarcodeColumn" value="Barcode" style="width: 200px;"/>
+                  </div>
+
+                  <div id="scRNAseqCellTypeColumnRow" style="display: none;">
+                    <label for="txtScRNAseqCellTypeColumn" style="font-size: 0.75rem;">scRNA-seq metadata cell type column name</label>
+                    <input type="text" id="txtScRNAseqCellTypeColumn" value="Cell_type" style="width: 200px;"/>
+                  </div>
+
+                  <div id="scRNAseqSampleColumnRow" style="display: none;">
+                    <label for="txtScRNAseqSampleColumn" style="font-size: 0.75rem;">scRNA-seq metadata sample column name</label>
+                    <input type="text" id="txtScRNAseqSampleColumn" value="Sample" style="width: 200px;"/>
+                  </div>
+
               </div>
               
                 <div class="viz-column" id="CARDResults" style="display: none; margin-top: 10px;">
@@ -2065,14 +2097,18 @@
         body: JSON.stringify({parameters: getCurrentParameters()})
       }).then(function(response) {
         if (!response.ok) throw new Error('Configuration export failed.');
+
         var disposition = response.headers.get('Content-Disposition') || '';
         var match = disposition.match(/filename="([^"]+)"/);
         var filename = match ? match[1] : 'dd-config.json';
+
         return response.blob().then(function(blob) {
           var url = window.URL.createObjectURL(blob);
           var a = document.createElement('a');
+
           a.href = url;
           a.download = filename;
+
           document.body.appendChild(a);
           a.click();
           a.remove();
@@ -2083,16 +2119,49 @@
       });
     }
 
+    var sessionInfo = null;
+
+    function escapeHtmlText(value) {
+      return String(value || '').replace(/[&<>"']/g, function(ch) {
+        return ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[ch];
+      });
+    }
+
+    function loadSessionInfo() {
+      return fetch('http://127.0.0.1:7050/session-info')
+        .then(function(response) { return response.json(); })
+        .then(function(info) {
+          sessionInfo = info;
+        })
+        .catch(function() {});
+    }
+
+    function sessionLogPathText() {
+      return sessionInfo && sessionInfo.session_dir ? sessionInfo.session_dir : 'session log folder';
+    }
+
+    function shutdownMessageHtml() {
+      return '<div style="max-width: 720px; margin: 80px auto; padding: 24px; font-family: Arial, sans-serif; background: #fff; border: 1px solid #d6d0c4; border-radius: 8px; color: #1a1a1a;">' +
+        '<h1 style="margin-top:0;">Shutting down.</h1>' +
+        '<p>Session logs saved to: <code>' + escapeHtmlText(sessionLogPathText()) + '</code></p>' +
+        '<p>You can close this tab.</p>' +
+        '</div>';
+    }
+
     function exitTool() {
-      if (!confirm('Exit and tear down containers? Session data will be erased.')) return;
-      fetch('http://127.0.0.1:7050/shutdown', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({})
+      if (!confirm('Exit and tear down containers? Session data will be erased. Browser logs will be saved.')) return;
+      loadSessionInfo().then(function() {
+        return flushBrowserLogs();
+      }).then(function () {
+        return fetch('http://127.0.0.1:7050/shutdown', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({})
+        });
       }).then(function() {
-        document.body.innerHTML = '<div style="max-width: 720px; margin: 80px auto; padding: 24px; font-family: Arial, sans-serif; background: #fff; border: 1px solid #d6d0c4; border-radius: 8px; color: #1a1a1a;"><h1 style="margin-top:0;">Shutting down.</h1><p>You can close this tab.</p></div>';
+        document.body.innerHTML = shutdownMessageHtml();
       }).catch(function() {
-        document.body.innerHTML = '<div style="max-width: 720px; margin: 80px auto; padding: 24px; font-family: Arial, sans-serif; background: #fff; border: 1px solid #d6d0c4; border-radius: 8px; color: #1a1a1a;"><h1 style="margin-top:0;">Shutting down.</h1><p>You can close this tab.</p></div>';
+        document.body.innerHTML = shutdownMessageHtml();
       });
     }
 
@@ -2101,12 +2170,112 @@
       if (!select || !options) return;
       select.innerHTML = '';
       for (var i = 0; i < options.length; i++) {
+
         var option = document.createElement('option');
         option.value = options[i].value;
         option.textContent = options[i].label;
         select.appendChild(option);
       }
     }
+
+    function getSelectedDeconvolutionMethodConfig() {
+      var methodValue = document.getElementById('cmbDeconvolutionMethod').value;
+      var methods = (window.ddConfig && window.ddConfig.deconvolution_options) || [];
+      return methods.find(function(method) {
+        return method.value === methodValue;
+      }) || null;
+    }
+
+    function getSelectedDeconvolutionModeConfig() {
+      var methodConfig = getSelectedDeconvolutionMethodConfig();
+      if (!methodConfig || !Array.isArray(methodConfig.modes)) return null;
+
+      var modeValue = document.getElementById('cmbDeconvolutionMode').value;
+      return methodConfig.modes.find(function(mode) {
+        return mode.value === modeValue;
+      }) || null;
+    }
+
+    function getSelectedReferenceConfig() {
+      var modeConfig = getSelectedDeconvolutionModeConfig();
+      if (!modeConfig || !Array.isArray(modeConfig.references)) return null;
+
+      var referenceValue = document.getElementById('cmbAnnotationMethod').value;
+      return modeConfig.references.find(function(reference) {
+        return reference.value === referenceValue;
+      }) || null;
+    }
+
+    function updateDeconvolutionModeOptions() {
+      var methodConfig = getSelectedDeconvolutionMethodConfig();
+      var modeSelect = document.getElementById('cmbDeconvolutionMode');
+
+      if (!methodConfig || !Array.isArray(methodConfig.modes)) {
+        replaceSelectOptions('cmbDeconvolutionMode', []);
+        replaceSelectOptions('cmbAnnotationMethod', []);
+        replaceSelectOptions('cmbTissueType', []);
+        return;
+      }
+      replaceSelectOptions('cmbDeconvolutionMode', methodConfig.modes);
+
+      modeSelect.disabled = methodConfig.modes.length === 1;
+      updateReferenceOptions();
+    }
+
+
+    function updateReferenceOptions() {
+      var modeConfig = getSelectedDeconvolutionModeConfig();
+
+      if (!modeConfig || !Array.isArray(modeConfig.references)) {
+        replaceSelectOptions('cmbAnnotationMethod', []);
+        replaceSelectOptions('cmbTissueType', []);
+        return;
+      }
+
+      replaceSelectOptions('cmbAnnotationMethod', modeConfig.references);
+      updateTissueOptions();
+    }
+
+
+    function updateTissueOptions() {
+      var referenceConfig = getSelectedReferenceConfig();
+
+      var tissueSelect = document.getElementById('cmbTissueType');
+
+      var markerUploadButton = document.getElementById('btnUploadReferenceFile');
+      var scCountsUploadButton = document.getElementById('btnUploadScRNAseqCountsFile');
+      var scMetaUploadButton = document.getElementById('btnUploadScRNAseqMetaFile');
+
+      var barcodeRow = document.getElementById('scRNAseqBarcodeColumnRow');
+      var cellTypeRow = document.getElementById('scRNAseqCellTypeColumnRow');
+      var sampleRow = document.getElementById('scRNAseqSampleColumnRow');
+
+      var tissues = referenceConfig && Array.isArray(referenceConfig.tissues)
+        ? referenceConfig.tissues.map(function(tissue) {
+            return { value: tissue, label: tissue };
+          })
+        : [];
+
+      replaceSelectOptions('cmbTissueType', tissues);
+
+      var isCustom = referenceConfig && referenceConfig.custom == true;
+      var isScRNAseqMode = document.getElementById('cmbDeconvolutionMode').value == 'scRNAseqReference';
+      var isCustomScRNAseq = isScRNAseqMode && isCustom;
+      var isCustomMarker = !isScRNAseqMode && isCustom;
+
+      markerUploadButton.style.display = isCustomMarker ? 'inline-block' : 'none';
+      scCountsUploadButton.style.display = isCustomScRNAseq ? 'inline-block' : 'none';
+      scMetaUploadButton.style.display = isCustomScRNAseq ? 'inline-block' : 'none';
+
+      var showScRNAseqColumns = isCustomScRNAseq;
+      barcodeRow.style.display = showScRNAseqColumns ? '' : 'none';
+      cellTypeRow.style.display = showScRNAseqColumns ? '' : 'none';
+      sampleRow.style.display = showScRNAseqColumns ? '' : 'none';
+
+      var hideTissue = isCustomMarker || isCustomScRNAseq || tissues.length === 0;
+      tissueSelect.parentElement.style.display = hideTissue ? 'none' : '';
+    }
+
 
     function applyDigitalDissectionConfig(config) {
       var enabledTabs = new Set(config.enabled_tabs);
@@ -2142,6 +2311,7 @@
 
       replaceSelectOptions('cmbCluster', config.clustering_options || []);
       replaceSelectOptions('cmbDeconvolutionMethod', config.deconvolution_options || []);
+      updateDeconvolutionModeOptions();
 
       var banksySettings = document.getElementById('banksyClusterSettings');
       if (banksySettings) {
@@ -3659,13 +3829,14 @@
     updateFileUploadButtons();
     updateH5ProcessingButtons();
 
-    // Upload Reference File
+    // Upload Marker Reference File
     document.getElementById("btnUploadReferenceFile").addEventListener("click", function() {
+      window.customMarkerReferenceUploaded = false;
       document.getElementById("inputReferenceFile").click();
     });
 
     document.getElementById("inputReferenceFile").addEventListener("change", async function() {
-      if (!this.files || this.files.length === 0) return;
+      if (!this.files || this.files.length == 0) return;
 
       var file = this.files[0];
       var formData = new FormData();
@@ -3683,7 +3854,7 @@
         var result = await response.json();
         if (response.ok && !result.error) {
           btn.textContent = "Reference Uploaded";
-          window.customReferenceUploaded = true;
+          window.customMarkerReferenceUploaded = true;
         } else {
           alert(result.error || 'Upload failed');
           btn.textContent = "Upload Reference File";
@@ -3692,6 +3863,92 @@
         alert('Upload failed: ' + e.message);
         btn.textContent = "Upload Reference File";
       }
+      btn.disabled = false;
+    });
+
+    document.getElementById("btnUploadScRNAseqCountsFile").addEventListener("click", function() {
+      window.customScRNAseqCountsUploaded = false;
+      document.getElementById("btnUploadScRNAseqCountsFile").textContent = "Upload Counts File";
+      document.getElementById("inputScRNAseqCountsFile").click();
+    });
+
+    document.getElementById("inputScRNAseqCountsFile").addEventListener("change", async function() {
+      if (!this.files || this.files.length === 0) return;
+
+      var file = this.files[0];
+      var formData = new FormData();
+      formData.append("reference_type", "scrnaseq");
+      formData.append("scrnaseq_part", "counts");
+      formData.append("sc_counts_file", file);
+
+      var btn = document.getElementById("btnUploadScRNAseqCountsFile");
+      btn.disabled = true;
+      btn.textContent = "Uploading...";
+
+      try {
+        var response = await fetch(PYTHON_API + '/upload_reference', {
+          method: 'POST',
+          body: formData
+        });
+        var result = await response.json();
+
+        if (response.ok && !result.error) {
+          window.customScRNAseqCountsUploaded = true;
+          btn.textContent = "Counts File Uploaded";
+        } else {
+          alert(result.error || 'Upload failed');
+          window.customScRNAseqCountsUploaded = false;
+          btn.textContent = "Upload Counts File";
+        }
+      } catch (e) {
+        alert('Upload failed: ' + e.message);
+        window.customScRNAseqCountsUploaded = false;
+        btn.textContent = "Upload Counts File";
+      }
+
+      btn.disabled = false;
+    });
+
+    document.getElementById("btnUploadScRNAseqMetaFile").addEventListener("click", function() {
+      window.customScRNAseqMetaUploaded = false;
+      document.getElementById("btnUploadScRNAseqMetaFile").textContent = "Upload Metadata File";
+      document.getElementById("inputScRNAseqMetaFile").click();
+    });
+
+    document.getElementById("inputScRNAseqMetaFile").addEventListener("change", async function() {
+      if (!this.files || this.files.length === 0) return;
+
+      var file = this.files[0];
+      var formData = new FormData();
+      formData.append("reference_type", "scrnaseq");
+      formData.append("scrnaseq_part", "meta");
+      formData.append("sc_meta_file", file);
+
+      var btn = document.getElementById("btnUploadScRNAseqMetaFile");
+      btn.disabled = true;
+      btn.textContent = "Uploading...";
+
+      try {
+        var response = await fetch(PYTHON_API + '/upload_reference', {
+          method: 'POST',
+          body: formData
+        });
+        var result = await response.json();
+
+        if (response.ok && !result.error) {
+          window.customScRNAseqMetaUploaded = true;
+          btn.textContent = "Metadata File Uploaded";
+        } else {
+          alert(result.error || 'Upload failed');
+          window.customScRNAseqMetaUploaded = false;
+          btn.textContent = "Upload Metadata File";
+        }
+      } catch (e) {
+        alert('Upload failed: ' + e.message);
+        window.customScRNAseqMetaUploaded = false;
+        btn.textContent = "Upload Metadata File";
+      }
+
       btn.disabled = false;
     });
 
@@ -5187,43 +5444,39 @@
       }
     });
 
-    // Custom Reference File Upload Button + tissue option filtering
+    // Functions to update the UI based on the selected deconvolution method and mode
+
+    document.getElementById('cmbDeconvolutionMethod').addEventListener('change', function() {
+      updateDeconvolutionModeOptions();
+    });
+
+    document.getElementById('cmbDeconvolutionMode').addEventListener('change', function() {
+      updateReferenceOptions();
+    });
+
     document.getElementById('cmbAnnotationMethod').addEventListener('change', function() {
-      var isCustom = this.value === 'CustomReference';
-      var isGSEA = this.value === 'GSEA';
-      document.getElementById('btnUploadReferenceFile').style.display = isCustom ? 'inline-block' : 'none';
-      document.getElementById('inputReferenceFile').style.display = 'none';
-
-      var tissueSelect = document.getElementById('cmbTissueType');
-      tissueSelect.parentElement.style.display = isCustom ? 'none' : '';
-
-      // GSEA only has Lung and Liver files for now — hide the rest
-      var options = tissueSelect.options;
-      for (var i = 0; i < options.length; i++) {
-        var val = options[i].value;
-        var hide = isGSEA && val !== 'Lung' && val !== 'Liver';
-        options[i].style.display = hide ? 'none' : '';
-        options[i].disabled = hide;
-      }
-      // Reset to Lung if the current selection got hidden
-      if (tissueSelect.selectedOptions[0] && tissueSelect.selectedOptions[0].disabled) {
-        tissueSelect.value = 'Lung';
-      }
-      window.tissueTypeData = tissueSelect.value;
+      updateTissueOptions();
     });
-
-    document.getElementById('cmbTissueType').addEventListener('change', function() {
-      window.tissueTypeData = this.value;
-    });
-
 
     document.getElementById('btnRunSpatialDomainDetection').addEventListener('click', async function() {
     var btn = this;
-      
-    var annotationMethod = document.getElementById('cmbAnnotationMethod').value;
-    if (annotationMethod === 'CustomReference' && !window.customReferenceUploaded) {
-        alert('Please upload a reference file first.');
+
+    var method = document.getElementById('cmbDeconvolutionMethod').value;
+    var mode = document.getElementById('cmbDeconvolutionMode').value;
+    var reference = document.getElementById('cmbAnnotationMethod').value;
+    var tissueType = document.getElementById('cmbTissueType').value;
+    var referenceConfig = getSelectedReferenceConfig();
+
+    if (referenceConfig && referenceConfig.custom === true) {
+      var hasUploadedReference = mode == 'scRNAseqReference'
+        ? (window.customScRNAseqCountsUploaded && window.customScRNAseqMetaUploaded)
+        : window.customMarkerReferenceUploaded;
+      if (!hasUploadedReference) {
+        alert(mode == 'scRNAseqReference'
+          ? 'Please upload both counts and metadata files.'
+          : 'Please upload a reference file first.');
         return;
+      }
     }
 
     if (document.getElementById('cmbDeconvolutionMethod').value == 'CARD') {
@@ -5231,9 +5484,9 @@
         var min_count_spot = document.getElementById('spnMinCountSpotCARD').value;
         var min_markers = document.getElementById('spnMinMarkersCARD').value;
         var topK = document.getElementById('spnTopKCARD').value;
-        if (Number(min_markers) < 20) {
-            alert('20 minimum marker genes required.');
-            return;
+        if (mode == 'MarkerReference' && Number(min_markers) < 20) {
+          alert('20 minimum marker genes required.');
+          return;
         }
 
         btn.textContent = "Running Deconvolution";
@@ -5244,6 +5497,18 @@
 
           var annotationMethod = document.getElementById('cmbAnnotationMethod').value;
 
+          var scBarcodeColumn = document.getElementById('txtScRNAseqBarcodeColumn').value.trim();
+          var scCellTypeColumn = document.getElementById('txtScRNAseqCellTypeColumn').value.trim();
+          var scSampleColumn = document.getElementById('txtScRNAseqSampleColumn').value.trim();
+
+          if (mode == 'scRNAseqReference' && reference == 'CustomScRNAseq') {
+            if (!scBarcodeColumn || !scCellTypeColumn || !scSampleColumn) {
+              alert('Please provide barcode, cell type, and sample column names.');
+              return;
+            }
+            btn.textContent = "Running deconvolution...";
+          }
+
           var response = await fetch(PYTHON_API + '/run_CARD', {
               method: 'POST',
               headers: {'Content-Type': 'application/json'},
@@ -5252,8 +5517,13 @@
               min_count_spot: min_count_spot || 5,
               min_markers: min_markers || 20,
               topK: topK || 50,
-              annotationMethod: annotationMethod,
-              tissueType: window.tissueTypeData
+              deconvolutionMethod: method,
+              deconvolutionMode: mode,
+              annotationMethod: reference,
+              tissueType: tissueType,
+              scBarcodeColumn: scBarcodeColumn,
+              scCellTypeColumn: scCellTypeColumn,
+              scSampleColumn: scSampleColumn
               })
           });
           var deconvolveData = await response.json();
@@ -5351,10 +5621,15 @@
           window.deconvolutionTopicTypes = topicTypes;
 
           var CARDClusterListContent = '';
-          // var STdeconvolveProportionListContent = '';
+          var isMarkerReference = mode == 'MarkerReference';
 
-          document.getElementById('CARDClusterList').innerHTML = '<div style="display: grid; grid-template-columns: 1fr 0.7fr 0.7fr; gap: 6px; padding: 2px 0; margin-bottom: 2px; font-weight: 600; font-size: 11px; border-bottom: 2px solid #ddd;">' +
-              '<div>Deconvolution ID</div><div>Cluster Size</div><div>Annotation p-value</div></div>';
+          var clusterGridColumns = isMarkerReference ? '1fr 0.7fr 0.7fr' : '1fr 0.7fr';
+
+          document.getElementById('CARDClusterList').innerHTML =
+            '<div style="display: grid; grid-template-columns: ' + clusterGridColumns + '; gap: 6px; padding: 2px 0; margin-bottom: 2px; font-weight: 600; font-size: 11px; border-bottom: 2px solid #ddd;">' +
+            '<div>Cell Type</div><div>Spot Count</div>' +
+            (isMarkerReference ? '<div>Annotation p-value</div>' : '') +
+            '</div>';
 
           var clusterIds = Object.keys(barcodesPerTopic).sort();
           for (var idx = 0; idx < clusterIds.length; idx++) {
@@ -5362,17 +5637,30 @@
               var size = barcodesPerTopic[topicId].length;
               var pval = mergedPvalues[topicId];
               var pvalDisplay = pval != null ? (pval < 0.001 ? pval.toExponential(2) : pval.toFixed(3)) : '—';
-              document.getElementById('CARDClusterList').innerHTML += '<div style="display: grid; grid-template-columns: 1fr 0.7fr 0.7fr; gap: 12px; padding: 6px 0; font-size: 11px; border-bottom: 1px solid #eee; cursor: pointer;" data-topic="' + topicId + '" onclick="window.showClusterTopTopicsCARD(\'' + topicId.replace(/'/g, "\\'") + '\')">' +
-              '<div>' + topicId + '</div><div>' + size + '</div><div>' + pvalDisplay + '</div></div>';
+              document.getElementById('CARDClusterList').innerHTML +=
+                '<div style="display: grid; grid-template-columns: ' + clusterGridColumns + '; gap: 12px; padding: 6px 0; font-size: 11px; border-bottom: 1px solid #eee; cursor: pointer;" data-topic="' + topicId + '" onclick="window.showClusterTopTopicsCARD(\'' + topicId.replace(/'/g, "\\'") + '\')">' +
+                '<div>' + topicId + '</div><div>' + size + '</div>' +
+                (isMarkerReference ? '<div>' + pvalDisplay + '</div>' : '') +
+                '</div>';
           }
 
           if (window.selectedClusterId !== null && window.selectedClusterId !== undefined && clusterIds.indexOf(String(window.selectedClusterId)) >= 0) {
             setVizRowSelected('CARDClusterList', 'data-topic', window.selectedClusterId);
           }
 
-          window.componentRankings = deconvolveData.componentRankings || [];
-          renderCARDLatentComponentsTable();
+          var latentRow = document.getElementById('CARDLatentRow');
+          var exportLatentBtn = document.getElementById('btnExportLatentGenes');
 
+          if (isMarkerReference) {
+            window.componentRankings = deconvolveData.componentRankings || [];
+            if (latentRow) latentRow.style.display = 'flex';
+            if (exportLatentBtn) exportLatentBtn.style.display = '';
+            renderCARDLatentComponentsTable();
+          } else {
+            window.componentRankings = [];
+            if (latentRow) latentRow.style.display = 'none';
+            if (exportLatentBtn) exportLatentBtn.style.display = 'none';
+          }
 
           window.topTopicsPerCluster = topTopicsPerCluster;
           window.clusterAvgProportionsCARD = clusterAvgProportionsCARD;
@@ -6234,6 +6522,32 @@
       }
     }
 
+    function addBrowserLog(level, message) {
+      window.browserLog.push(new Date().toISOString() + " [" + level + "] " + message);
+    }
+
+    window.addEventListener("error", function (event) {
+      addBrowserLog("error", event.message + " @ " + event.filename + ":" + event.lineno);
+    });
+
+    window.addEventListener("unhandledrejection", function (event) {
+      addBrowserLog("error", "Unhandled promise rejection: " + (event.reason && event.reason.message || event.reason));
+    });
+
+    function flushBrowserLogs() {
+      if (!window.browserLog.length) return Promise.resolve();
+
+      var payload = JSON.stringify({lines: window.browserLog.splice(0)});
+      return fetch("http://127.0.0.1:7050/browser-log", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: payload,
+        keepalive: true
+      }).catch(function () {});
+    }
+
+    window.addEventListener("pagehide", flushBrowserLogs);
+
     document.getElementById('chatProviderSelect').addEventListener('change', function() {
       chatApiKeys[chatProvider] = document.getElementById('chatApiKeyInput').value.trim();
       chatProvider = this.value;
@@ -6277,6 +6591,7 @@
 
     // Initialize on page load
     document.addEventListener('DOMContentLoaded', function() {
+      loadSessionInfo();
       loadDigitalDissectionConfig()
         .then(function(config) {
           applyDigitalDissectionConfig(config);

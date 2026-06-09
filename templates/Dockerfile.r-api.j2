@@ -13,6 +13,7 @@ RUN Rscript - <<'RS'
 
 cran <- "{{ cran_snapshot }}"
 options(repos = c(CRAN = cran))
+options(Ncpus = min(4L, parallel::detectCores()))
 
 install_and_check <- function(pkg) {
   install.packages(pkg)
@@ -26,6 +27,8 @@ install_and_check <- function(pkg) {
 
 install_and_check("BiocManager")
 BiocManager::install(version = "{{ bioc_version }}", ask = FALSE, update = FALSE)
+
+options(repos = BiocManager::repositories(site_repository = cran))
 
 BiocManager::install(
   c(

@@ -419,6 +419,8 @@
   </div>
 </header>
 
+<div id="sessionLogFooter" style="position:fixed; left:16px; bottom:10px; font-size:12px; color:#6b6258;"></div>
+
 <div id="docsOverlay" class="docs-overlay">
   <div class="docs-modal">
     <aside class="docs-toc" id="docsToc"></aside>
@@ -453,10 +455,10 @@
     <div class="wb-head"><h3>Workflow</h3></div>
     <div class="wb-canvas" id="canvas"></div>
     <div class="wb-foot">
-      <div class="stat"><span>Image</span><b id="s-image">- GB</b></div>
-      <div class="stat"><span>Cache</span><b id="s-cache">- GB</b></div>
-      <div class="stat"><span>RAM</span><b id="s-mem">- GB</b></div>
-      <div class="stat"><span>Build</span><b id="s-time">- min</b></div>
+      <div class="stat"><span>Image Size</span><b id="s-image">- GB</b></div>
+      <div class="stat"><span>Cache Size</span><b id="s-cache">- GB</b></div>
+      <div class="stat"><span>Recommended Docker RAM</span><b id="s-mem">- GB</b></div>
+      <div class="stat"><span>Build Time</span><b id="s-time">- min</b></div>
       <div class="spacer"></div>
       <button class="btn btn-build-pipeline" id="generateBtn">Build Pipeline</button>
       <button class="btn btn-launch" id="launchBtn" disabled>Launch Analysis</button>
@@ -600,6 +602,33 @@
       escapeHtml(message) + ' <a href="http://localhost:8080">Open webtool</a>';
   }
 
+  var sessionInfo = null;
+
+  function loadSessionInfo() {
+    return fetch('/session-info')
+      .then(function(response) { return response.json(); })
+      .then(function(info) {
+        sessionInfo = info;
+        var footer = document.getElementById('sessionLogFooter');
+        if (footer && info.session_dir) {
+          footer.innerHTML = 'Logs: <code>' + escapeHtml(info.session_dir) + '</code>';
+        }
+      })
+      .catch(function() {});
+  }
+
+  function sessionLogPathText() {
+    return sessionInfo && sessionInfo.session_dir ? sessionInfo.session_dir : 'session log folder';
+  }
+
+  function shutdownMessageHtml() {
+    return '<div style="max-width: 720px; margin: 80px auto; padding: 24px; font-family: Arial, sans-serif; background: #fff; border: 1px solid #d6d0c4; border-radius: 8px; color: #1a1a1a;">' +
+      '<h1 style="margin-top:0;">Shutting down.</h1>' +
+      '<p>Session logs saved to: <code>' + escapeHtml(sessionLogPathText()) + '</code></p>' +
+      '<p>You can close this tab.</p>' +
+      '</div>';
+  }
+
   function formatElapsed(ms) {
     var totalSeconds = Math.floor(ms / 1000);
     var minutes = Math.floor(totalSeconds / 60);
@@ -637,7 +666,9 @@
           launchBtn.disabled = false;
         }
       } else if (state.phase === 'error') {
-        statusEl.textContent = state.error || 'Build failed.';
+        loadSessionInfo().then(function() {
+          statusEl.textContent = 'Build failed. See logs at: ' + sessionLogPathText();
+        });
         buildBtn.disabled = false;
       }
     }).catch(function(err) {
@@ -1017,15 +1048,19 @@
 
   function exitTool() {
     if (!confirm('Exit and tear down containers? Session data will be erased.')) return;
-    fetch('/shutdown', {
-      method: 'POST',
-      headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({})
-    }).then(function() {
-      document.body.innerHTML = '<div style="max-width: 720px; margin: 80px auto; padding: 24px; font-family: Arial, sans-serif; background: #fff; border: 1px solid #d6d0c4; border-radius: 8px; color: #1a1a1a;"><h1 style="margin-top:0;">Shutting down.</h1><p>You can close this tab.</p></div>';
-    }).catch(function() {
-      document.body.innerHTML = '<div style="max-width: 720px; margin: 80px auto; padding: 24px; font-family: Arial, sans-serif; background: #fff; border: 1px solid #d6d0c4; border-radius: 8px; color: #1a1a1a;"><h1 style="margin-top:0;">Shutting down.</h1><p>You can close this tab.</p></div>';
-    });
+    loadSessionInfo()
+      .then(function() {
+        return fetch('/shutdown', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({})
+        });
+      })
+      .then(function() {
+        document.body.innerHTML = shutdownMessageHtml();
+      }).catch(function() {
+        document.body.innerHTML = shutdownMessageHtml();
+      });
   }
 
   function render() {
@@ -1068,6 +1103,7 @@
         return;
       }
     } catch (e) {}
+    loadSessionInfo();
     checkBuildStatus();
   })();
 </script>

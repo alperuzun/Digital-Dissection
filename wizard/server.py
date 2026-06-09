@@ -394,7 +394,6 @@ def launch_app():
 
 
 def shutdown_app():
-    subprocess.run(["docker", "compose", "down"], cwd=ROOT, check=False)
     threading.Timer(0.1, lambda: os._exit(0)).start()
 
 
@@ -451,6 +450,30 @@ def check_config_file(catalog, uploaded_config):
         "computed_hash": computed_hash,
         "hash_warning": claimed_hash != computed_hash,
     }
+
+def write_browser_log(lines):
+    session_dir = os.environ.get("SESSION_DIR")
+    if not session_dir:
+        return
+    path = Path(session_dir) / "browser.log"
+    with path.open("a") as f:
+        for line in lines:
+            f.write(line + "\n")
+
+
+def session_dir_display_path():
+    session_dir = os.environ.get("SESSION_DIR")
+    if not session_dir:
+        return None
+    session_path = Path(session_dir)
+    try:
+        return "./" + str(session_path.resolve().relative_to(ROOT.resolve())) + "/"
+    except ValueError:
+        return str(session_path) + "/"
+
+
+def get_session_info():
+    return {"session_dir": session_dir_display_path()}
 
 
 def read_parameters():
@@ -533,6 +556,9 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path == "/build-status":
             self.json_response(get_build_state())
+            return
+        if path == "/session-info":
+            self.json_response(get_session_info())
             return
         if path == "/catalog":
             self.json_response(read_catalog())
@@ -638,6 +664,11 @@ class Handler(BaseHTTPRequestHandler):
                 }
                 filename = f"dd-config-{current_config.get('config_hash')}-{today}.json"
                 self.download_json_response(exported, filename)
+                return
+
+            if path == "/browser-log":
+                write_browser_log(payload.get("lines", []))
+                self.json_response({"status": "ok"})
                 return
 
             if path == "/launch":

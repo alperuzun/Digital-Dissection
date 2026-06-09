@@ -27,13 +27,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libgeos-dev \
     libproj-dev \
     libudunits2-dev \
-    libmagick++-dev \
     && rm -rf /var/lib/apt/lists/*
 
 RUN Rscript - <<'RS'
 
 cran <- "https://packagemanager.posit.co/cran/2024-10-01"
 options(repos = c(CRAN = cran))
+options(Ncpus = min(4L, parallel::detectCores()))
 
 install_and_check <- function(pkg) {
   install.packages(pkg)
@@ -46,8 +46,10 @@ install_and_check <- function(pkg) {
 install_and_check("BiocManager")
 BiocManager::install(version = "3.19", ask = FALSE, update = FALSE)
 
+options(repos = BiocManager::repositories(site_repository = cran))
+
 BiocManager::install(
-  c("plumber", "jsonlite", "hdf5r", "Matrix", "remotes", "SeuratObject", "Seurat", "leidenAlg", "mclust", "magick", "NMF", "Biobase", "SummarizedExperiment", "SingleCellExperiment", "Banksy"
+  c("plumber", "jsonlite", "hdf5r", "Matrix", "remotes", "SeuratObject", "Seurat", "NMF", "Biobase", "SummarizedExperiment", "SingleCellExperiment"
   ),
   ask = FALSE, update = FALSE
 )
@@ -59,15 +61,10 @@ stopifnot(requireNamespace("remotes", quietly = TRUE))
 stopifnot(requireNamespace("BiocManager", quietly = TRUE))
 stopifnot(requireNamespace("SeuratObject", quietly = TRUE))
 stopifnot(requireNamespace("Seurat", quietly = TRUE))
-stopifnot(requireNamespace("leidenAlg", quietly = TRUE))
-stopifnot(requireNamespace("mclust", quietly = TRUE))
-stopifnot(requireNamespace("magick", quietly = TRUE))
 stopifnot(requireNamespace("NMF", quietly = TRUE))
 stopifnot(requireNamespace("Biobase", quietly = TRUE))
 stopifnot(requireNamespace("SummarizedExperiment", quietly = TRUE))
 stopifnot(requireNamespace("SingleCellExperiment", quietly = TRUE))
-stopifnot(requireNamespace("Banksy", quietly = TRUE))
-
 
 remotes::install_github(
   "YingMa0107/CARD",
@@ -77,8 +74,16 @@ remotes::install_github(
 )
 stopifnot(requireNamespace("CARD", quietly = TRUE))
 
+remotes::install_github(
+  "xuranw/MuSiC",
+  ref = "f21fe67f5670d5e9fca0ad7550abaae3423eb59c",
+  dependencies = NA,
+  upgrade = "never"
+)
+stopifnot(requireNamespace("MuSiC", quietly = TRUE))
+
 required <- c(
-  "plumber", "jsonlite", "hdf5r", "Matrix", "remotes", "BiocManager", "SeuratObject", "Seurat", "leidenAlg", "mclust", "magick", "NMF", "Biobase", "SummarizedExperiment", "SingleCellExperiment", "Banksy", "CARD"
+  "plumber", "jsonlite", "hdf5r", "Matrix", "remotes", "BiocManager", "SeuratObject", "Seurat", "NMF", "Biobase", "SummarizedExperiment", "SingleCellExperiment", "CARD"
 )
 for (pkg in required) {
   if (!requireNamespace(pkg, quietly = TRUE)) {
@@ -120,7 +125,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libgeos-c1v5 \
     libproj22 \
     libudunits2-0 \
-    libmagick++-6.q16-8 \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=builder /usr/local/lib/R/site-library /usr/local/lib/R/site-library

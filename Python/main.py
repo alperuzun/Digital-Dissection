@@ -12,7 +12,6 @@ CORE_ROUTE_MODULES = [
 
 METHOD_ROUTE_MODULES = [
     "methods.cluster_seurat",
-    "methods.cluster_banksy",
     "methods.deconv_card",
     "methods.ppi_proteinarium",
     "methods.drug_repurposing",

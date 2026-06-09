@@ -3,6 +3,53 @@
 library(Seurat)
 library(CARD)
 
+load_scrnaseq_reference <- function(ref_dir, barcode_varname, ct_varname, sample_varname) {
+  
+  cache_path <- file.path(ref_dir, "reference_cache.rds")
+  cache_key <- list(
+    ref_dir = normalizePath(ref_dir, winslash = "/"),
+    counts_mtime = file.info(file.path(ref_dir, "counts.mtx"))$mtime,
+    meta_mtime = file.info(file.path(ref_dir, "meta.csv"))$mtime,
+    barcode_varname = barcode_varname,
+    ct_varname = ct_varname,
+    sample_varname = sample_varname
+  )
+
+  if (file.exists(cache_path)) {
+    cached <- readRDS(cache_path)
+    if (identical(cached$key, cache_key)) {
+      message("Using cached scRNA-seq reference: ", cache_path)
+      return(list(sc_count = cached$sc_count, sc_meta = cached$sc_meta))
+    }
+  }
+
+  message("Reading scRNA-seq reference: ", ref_dir)
+  sc_count <- Seurat::ReadMtx(
+    mtx = file.path(ref_dir, "counts.mtx"),
+    features = file.path(ref_dir, "genes.tsv"),
+    cells = file.path(ref_dir, "barcodes.tsv")
+  )
+
+  sc_meta <- read.csv(file.path(ref_dir, "meta.csv"), stringsAsFactors = FALSE, check.names = FALSE)
+  if (!barcode_varname %in% colnames(sc_meta)) stop("Metadata missing barcode column: ", barcode_varname)
+  if (!ct_varname %in% colnames(sc_meta)) stop("Metadata missing cell type column: ", ct_varname)
+  if (!sample_varname %in% colnames(sc_meta)) stop("Metadata missing sample column: ", sample_varname)
+
+  rownames(sc_meta) <- as.character(sc_meta[[barcode_varname]])
+  sc_meta <- sc_meta[, c(ct_varname, sample_varname), drop = FALSE]
+
+  shared <- intersect(colnames(sc_count), rownames(sc_meta))
+  if (length(shared) == 0) stop("No matching barcodes between counts and metadata.")
+
+  sc_count <- sc_count[, shared, drop = FALSE]
+  sc_meta <- sc_meta[shared, , drop = FALSE]
+
+  result <- list(sc_count = sc_count, sc_meta = sc_meta)
+  saveRDS(c(list(key = cache_key), result), cache_path)
+  result
+}
+
+
 annotate_CARD_components <- function(CARD_obj, topK = 50) {
   geneByClusterMatrix <- CARD_obj@estimated_refMatrix
   markerList <- CARD_obj@markerList
@@ -66,39 +113,6 @@ annotate_CARD_components <- function(CARD_obj, topK = 50) {
 
 }
 
-annotate_beta_topics_by_markers <- function(W, markerList, topK = 100) {
-  cluster_ID <- colnames(W)
-  if (is.null(cluster_ID)) cluster_ID <- paste0("CT", seq_len(ncol(W)))
-  colnames(W) <- cluster_ID
-  gene_names <- rownames(W)
-  cell_types <- names(markerList)
-
-
-  markerList <- lapply(markerList, function(g) toupper(as.character(g)))
-  gene_names <- toupper(gene_names)
-
-  scores <- matrix(0, nrow = length(cluster_ID), ncol = length(cell_types),
-                   dimnames = list(as.character(cluster_ID), cell_types))
-
-  for (i in seq_along(cluster_ID)) {
-    loadings <- W[, i]
-    ntop <- min(topK, length(loadings))
-    top_genes <- gene_names[order(loadings, decreasing = TRUE)[seq_len(ntop)]]
-    for (j in seq_along(cell_types)) {
-      scores[i, j] <- length(intersect(top_genes, markerList[[j]]))
-    }
-  }
-
-
-  seen_clusters <- setNames(character(length(cluster_ID)), cluster_ID)
-
-  for (k in cluster_ID) {
-    best <- cell_types[which.max(scores[k, ])]
-    seen_clusters[k] <- best
-  }
-
-  seen_clusters
-}
 
 # CARD deconvolution
 #* @post /run_CARD
@@ -107,6 +121,7 @@ function(req, res) {
 
   body <- jsonlite::fromJSON(req$postBody, simplifyVector = TRUE)
   h5Format <- body$format
+  deconvolution_mode <- body$deconvolutionMode
 
   job_id <- body$job_id
   min_count_gene <- body$min_count_gene
@@ -119,21 +134,6 @@ function(req, res) {
   barcodesFile <- body$barcodes_path
   coords_path <- body$coords_path
   topK <- body$topK
-
-  if (grepl("\\.csv$", body$markerList, ignore.case = TRUE)) {
-    csv_df <- read.csv(body$markerList, stringsAsFactors = FALSE, header = TRUE)
-    markerReference <- split(csv_df[[2]], csv_df[[1]])
-  } else if (grepl("\\.rds$", body$markerList, ignore.case = TRUE)) {
-    markerReference <- readRDS(body$markerList)
-  } else {
-    marker_env <- new.env()
-    load(body$markerList, envir = marker_env)
-    markerReference <- marker_env$markerList
-  }
-
-
-  min_markers <- as.integer(body$min_markers %||% 3)
-  markerList_filtered <- markerReference[sapply(markerReference, length) >= min_markers]
 
   if (h5Format == "10x_h5") {
     count_matrix <- Seurat::Read10X_h5(h5File)
@@ -159,59 +159,133 @@ function(req, res) {
   rownames(xy_df) <- xy_df$barcode
   xy_df <- xy_df[colnames(count_matrix), c("x", "y"), drop = FALSE]
 
-  CARD_obj <- CARD::createCARDfreeObject(
-    markerList = markerList_filtered,
-    spatial_count = count_matrix, 
-    spatial_location = xy_df,
-    minCountGene = min_count_gene, 
-    minCountSpot = min_count_spot)
-  CARD_obj <- CARD_refFree(CARD_obj)
-  results <- CARD_obj@Proportion_CARD
+  if (deconvolution_mode == "MarkerReference") {
 
-  xy_df_results <- xy_df[rownames(results), , drop = FALSE]
-  xy_matrix <- as.matrix(xy_df_results)
+    if (grepl("\\.csv\\.gz$", body$markerList, ignore.case = TRUE)) {
+      csv_df <- read.csv(gzfile(body$markerList), stringsAsFactors = FALSE, header = TRUE)
+      markerReference <- split(csv_df[[2]], csv_df[[1]])
+    } else if (grepl("\\.csv$", body$markerList, ignore.case = TRUE)) {
+      csv_df <- read.csv(body$markerList, stringsAsFactors = FALSE, header = TRUE)
+      markerReference <- split(csv_df[[2]], csv_df[[1]])
+    } else if (grepl("\\.rds$", body$markerList, ignore.case = TRUE)) {
+      markerReference <- readRDS(body$markerList)
+    } else {
+      marker_env <- new.env()
+      load(body$markerList, envir = marker_env)
+      markerReference <- marker_env$markerList
+    }
 
-  
-   # drops the index/row names
-  x <- as.numeric(xy_matrix[, "x"])
-  y <- as.numeric(xy_matrix[, "y"])
-  theta <- as.matrix(results)
-  barcodes <- rownames(results)
-  annotations <- annotate_CARD_components(CARD_obj, topK = topK)
-  topicTypes_annotated <- as.character(annotations$labels[colnames(results)])
-  topicTypes <- as.list(unname(topicTypes_annotated))
-  topicPvalues <- as.list(unname(annotations$pvalues[colnames(results)]))
-  scores_mat <- annotations$score_matrix
+    min_markers <- as.integer(body$min_markers %||% 20)
+    markerReference_filtered <- markerReference[sapply(markerReference, length) >= min_markers]
 
-  # Export latent component genes to CSV
-  geneByComponent <- CARD_obj@estimated_refMatrix
-  gene_export_path <- file.path(dirname(coords_path), "latent_component_genes.csv")
-  write.csv(geneByComponent, gene_export_path)
+    CARD_obj <- CARD::createCARDfreeObject(
+      markerList = markerReference_filtered,
+      spatial_count = count_matrix,
+      spatial_location = xy_df,
+      minCountGene = min_count_gene,
+      minCountSpot = min_count_spot)
+    CARD_obj <- CARD_refFree(CARD_obj)
+    results <- CARD_obj@Proportion_CARD
 
-  # For each latent component, build a list of all cell types ranked by similarity score
-  pval_mat <- annotations$pval_matrix
-  componentRankings <- lapply(colnames(results), function(comp) {
-    score <- scores_mat[comp, ]
-    pv <- pval_mat[comp, ]
-    ordering <- order(score, decreasing = TRUE)
+    xy_df_results <- xy_df[rownames(results), , drop = FALSE]
+    xy_matrix <- as.matrix(xy_df_results)
+
+
+    # drops the index/row names
+    x <- as.numeric(xy_matrix[, "x"])
+    y <- as.numeric(xy_matrix[, "y"])
+    theta <- as.matrix(results)
+    barcodes <- rownames(results)
+    annotations <- annotate_CARD_components(CARD_obj, topK = topK)
+    topicTypes_annotated <- as.character(annotations$labels[colnames(results)])
+    topicTypes <- as.list(unname(topicTypes_annotated))
+    topicPvalues <- as.list(unname(annotations$pvalues[colnames(results)]))
+    scores_mat <- annotations$score_matrix
+
+    # Export latent component genes to CSV
+    geneByComponent <- CARD_obj@estimated_refMatrix
+    gene_export_path <- file.path(dirname(coords_path), "latent_component_genes.csv")
+    write.csv(geneByComponent, gene_export_path)
+
+    # For each latent component, build a list of all cell types ranked by similarity score
+    pval_mat <- annotations$pval_matrix
+    componentRankings <- lapply(colnames(results), function(comp) {
+      score <- scores_mat[comp, ]
+      pv <- pval_mat[comp, ]
+      ordering <- order(score, decreasing = TRUE)
+      list(
+        cell_types = as.list(names(score)[ordering]),
+        scores = as.list(unname(round(score[ordering], 4))),
+        pvalues = as.list(unname(signif(pv[ordering], 4)))
+      )
+    })
+
     list(
-      cell_types = as.list(names(score)[ordering]),
-      scores = as.list(unname(round(score[ordering], 4))),
-      pvalues = as.list(unname(signif(pv[ordering], 4)))
+      status = "success",
+      job_id = body$job_id,
+      x = as.list(x),
+      y = as.list(y),
+      theta = theta,
+      barcodes = as.list(barcodes),
+      topicTypes = topicTypes,
+      topicPvalues = topicPvalues,
+      componentRankings = componentRankings,
+      geneExpressionPath = gene_export_path
     )
-  })
 
-  list(
-    status = "success",
-    job_id = body$job_id,
-    x = as.list(x),
-    y = as.list(y),
-    theta = theta,
-    barcodes = as.list(barcodes),
-    topicTypes = topicTypes,
-    topicPvalues = topicPvalues,
-    componentRankings = componentRankings,
-    geneExpressionPath = gene_export_path
-  )
+  } else if (deconvolution_mode == "scRNAseqReference") {
 
+    ref_dir <- body$sc_reference_dir
+    if (is.null(ref_dir) || !nzchar(ref_dir) || !dir.exists(ref_dir)) {
+      stop("scRNA-seq reference directory is required.")
+    }
+
+    barcode_varname <- body$barcode_varname
+    ct_varname <- body$ct_varname
+    sample_varname <- body$sample_varname
+
+    ref <- load_scrnaseq_reference(ref_dir, barcode_varname, ct_varname, sample_varname)
+
+
+    sc_count <- ref$sc_count
+    sc_meta <- ref$sc_meta
+
+    CARD_obj <- CARD::createCARDObject(
+      sc_count = sc_count,
+      sc_meta = sc_meta,
+      spatial_count = count_matrix,
+      spatial_location = xy_df,
+      ct.varname = ct_varname,
+      ct.select = unique(sc_meta[[ct_varname]]),
+      sample.varname = sample_varname,
+      minCountGene = min_count_gene,
+      minCountSpot = min_count_spot
+    )
+
+    CARD_obj <- CARD::CARD_deconvolution(CARD_object = CARD_obj)
+    results <- CARD_obj@Proportion_CARD
+
+    xy_df_results <- xy_df[rownames(results), , drop = FALSE]
+    xy_matrix <- as.matrix(xy_df_results)
+
+    x <- as.numeric(xy_matrix[, "x"])
+    y <- as.numeric(xy_matrix[, "y"])
+
+    theta <- as.matrix(results)
+    barcodes <- rownames(results)
+    topicTypes <- as.list(colnames(results))
+
+    list(
+      status = "success",
+      job_id = body$job_id,
+      x = as.list(x),
+      y = as.list(y),
+      theta = theta,
+      barcodes = as.list(barcodes),
+      topicTypes = topicTypes,
+      topicPvalues = as.list(rep(NA, length(topicTypes))),
+      componentRankings = list(),
+      geneExpressionPath = NULL
+    )
+  }
 }
