@@ -145,17 +145,23 @@ Below the PPI panel, **Drug Repurposing** identifies hub genes from each Protein
 
 ## Deconvolution
 
-Deconvolution estimates cell-type proportions per spot using [CARD](https://github.com/YingMa0107/CARD). You will need to configure:
+Deconvolution estimates cell-type proportions per spot using [CARD](https://github.com/YingMa0107/CARD). For the reference marker mode, you will need to configure:
 
 - **Annotation source:** Cell Marker 2.0, GSEA c8, Cell Taxonomy, or upload your own `.csv`, `.csv.gz`, or `.rds` marker reference
 - **Tissue type:** For example, lung, liver, breast, prostate, or bladder. Note: GSEA c8 currently supports Lung and Liver only; the other tissue options are hidden when GSEA c8 is selected.
 - **CARD parameters:** tune as needed
 
-> **Note:** For custom scRNA-seq references, upload a counts file and a metadata file (in `.tsv`, `.csv`, `.gz` formats), then specify the barcode, cell type, and sample column names before running deconvolution. Large references may take significantly longer processing time.
+For the scRNA-seq reference mode, you will need to configure:
 
-![Configuring CARD deconvolution.](documentation_screenshots/Deconvolution.png)
+- **Reference data:** Upload a custom scRNA-seq reference as two files. A raw expression count matrix and a metadata table (.tsv, .csv, or .gz).
+- **Column names:** Specify the barcode, cell type, and sample column names from the metadata file before running deconvolution.
+- **CARD parameters:** Tune as needed. Large references may take significantly longer to process.
 
-After deconvolution completes, each spot is labeled by the cell type with the highest composition as identified by CARD. Smaller BH-adjusted hypergeometric p-values indicate stronger confidence of the latent factor corresponding to its assigned cell type. Note that multiple latent factors can correspond to the same cell type, which is then merged together and shown as a single entry in the table. The latent factor table shows the alternative cell type matches ranked for each latent component.
+![Configuring CARD deconvolution reference marker mode.](Webtool/documentation_screenshots/Deconvolution.png)
+
+![Configuring CARD deconvolution scRNAseq mode.](Webtool/documentation_screenshots/DeconSCRNA.png)
+
+After deconvolution completes, each spot is labeled by the cell type with the highest composition as identified by CARD. For the reference marker results, smaller BH-adjusted hypergeometric p-values indicate stronger confidence of the latent factor corresponding to its assigned cell type. Note that multiple latent factors can correspond to the same cell type, which is then merged together and shown as a single entry in the table. The latent factor table shows the alternative cell type matches ranked for each latent component.
 
 ![Deconvolution Results.](documentation_screenshots/DeconResults.png)
 
