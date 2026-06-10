@@ -182,6 +182,6 @@ The **Chat Exploration** tab provides a conversational AI interface that sees yo
 
 ## Bugs & Suggestions
 
-> **Session logs:** Session logs are under `data/logs/session-*`.
+**Session logs:** Session logs are stored under `data/logs/session-*`.
 
 Please report any bugs or suggestions through GitHub. Thank you for checking out the tool!
