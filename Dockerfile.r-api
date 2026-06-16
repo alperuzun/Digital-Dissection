@@ -49,7 +49,7 @@ BiocManager::install(version = "3.19", ask = FALSE, update = FALSE)
 options(repos = BiocManager::repositories(site_repository = cran))
 
 BiocManager::install(
-  c("plumber", "jsonlite", "hdf5r", "Matrix", "remotes", "SeuratObject", "Seurat", "NMF", "Biobase", "SummarizedExperiment", "SingleCellExperiment"
+  c("plumber", "jsonlite", "hdf5r", "Matrix", "remotes", "SeuratObject", "Seurat", "leidenbase", "NMF", "Biobase", "SummarizedExperiment", "SingleCellExperiment"
   ),
   ask = FALSE, update = FALSE
 )
@@ -61,6 +61,7 @@ stopifnot(requireNamespace("remotes", quietly = TRUE))
 stopifnot(requireNamespace("BiocManager", quietly = TRUE))
 stopifnot(requireNamespace("SeuratObject", quietly = TRUE))
 stopifnot(requireNamespace("Seurat", quietly = TRUE))
+stopifnot(requireNamespace("leidenbase", quietly = TRUE))
 stopifnot(requireNamespace("NMF", quietly = TRUE))
 stopifnot(requireNamespace("Biobase", quietly = TRUE))
 stopifnot(requireNamespace("SummarizedExperiment", quietly = TRUE))
@@ -83,7 +84,7 @@ remotes::install_github(
 stopifnot(requireNamespace("MuSiC", quietly = TRUE))
 
 required <- c(
-  "plumber", "jsonlite", "hdf5r", "Matrix", "remotes", "BiocManager", "SeuratObject", "Seurat", "NMF", "Biobase", "SummarizedExperiment", "SingleCellExperiment", "CARD"
+  "plumber", "jsonlite", "hdf5r", "Matrix", "remotes", "BiocManager", "SeuratObject", "Seurat", "leidenbase", "NMF", "Biobase", "SummarizedExperiment", "SingleCellExperiment", "CARD"
 )
 for (pkg in required) {
   if (!requireNamespace(pkg, quietly = TRUE)) {

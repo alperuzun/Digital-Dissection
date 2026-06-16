@@ -1339,7 +1339,7 @@
               <div class="field">
                 <label for="cmbQCMetric">QC metric</label>
                 <select id="cmbQCMetric" style="width: 220px;">
-                  <option value="n_features">Number of Features</option>
+                  <option value="n_features">Number of Genes</option>
                   <option value="n_counts">Number of UMIs</option>
                   <option value="percent_mitochondrial">Mitochondrial Percentage</option>
                 </select>
@@ -4156,7 +4156,7 @@
     }
 
     function getQCMetricLabel(metric) {
-      if (metric == "n_features") return "Number of Features";
+      if (metric == "n_features") return "Number of Genes";
       if (metric == "n_counts") return "Number of UMIs";
       if (metric == "percent_mitochondrial") return "Mitochondrial Percentage";
       return metric;
@@ -6021,13 +6021,21 @@
       if (btn) btn.innerHTML = box.classList.contains("collapsed") ? "\u002B" : "\u2212";
     }
 
+    // Format annotations for CSV export
+    function formatCSVCell(value) {
+      if (value == null) {
+        value = "";
+      }
+      return JSON.stringify(String(value));
+    }
+
 
     // Export ROI Table
     document.getElementById("btnExportROI").addEventListener("click", function() {
-      var rows = ["barcode,x,y,roi"];
+      var rows = ["barcode,x,y,roi,annotation"];
       window.roiList.filter(function(r) { return r.show; }).forEach(function(roi) {
         roi.spots.forEach(function(s) {
-          rows.push(s.barcode + "," + s.x + "," + s.y + "," + roi.label);
+          rows.push(s.barcode + "," + s.x + "," + s.y + "," + roi.label + "," + formatCSVCell(roi.annotation));
         });
       });
       var blob = new Blob([rows.join("\n")], {type: "text/csv"});
@@ -6044,10 +6052,12 @@
 
       var barcodes = [];
       var barcodeToROI = {};
+      var barcodeToAnnotation = {};
       visible.forEach(function(roi) {
         roi.spots.forEach(function(s) {
           barcodes.push(s.barcode);
           barcodeToROI[s.barcode] = roi.label;
+          barcodeToAnnotation[s.barcode] = roi.annotation;
         });
       });
 
@@ -6061,11 +6071,11 @@
 
       // Insert roi column after cluster
       var lines = data.csv.split("\n");
-      var header = lines[0] + ",roi";
+      var header = lines[0] + ",roi,annotation";
       var rows = [header];
       for (var i = 1; i < lines.length; i++) {
         var bc = lines[i].split(",")[0];
-        rows.push(lines[i] + "," + (barcodeToROI[bc] || ""));
+        rows.push(lines[i] + "," + (barcodeToROI[bc] || "") + "," + formatCSVCell(barcodeToAnnotation[bc]));
       }
 
       var blob = new Blob([rows.join("\n")], {type: "text/csv"});

@@ -139,6 +139,7 @@ methods:
       r_cran:
         - SeuratObject
         - Seurat
+        - leidenbase
       r_bioc:
         - Biobase
         - SummarizedExperiment
