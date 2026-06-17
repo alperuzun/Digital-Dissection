@@ -636,6 +636,13 @@
     return minutes + 'm ' + seconds + 's';
   }
 
+  function formatBuildDuration(state) {
+    if (state && state.duration_seconds != null) {
+      return 'Build complete in ' + state.duration_seconds + 's';
+    }
+    return 'Build complete';
+  }
+
   function startBuildTimer(statusEl) {
     buildStartedAt = Date.now();
     if (buildTimer) clearInterval(buildTimer);
@@ -660,9 +667,9 @@
       stopBuildTimer();
       if (state.phase === 'done') {
         if (doneAction) {
-          doneAction();
+          doneAction(state);
         } else {
-          statusEl.textContent = 'Build complete — click Launch Analysis.';
+          statusEl.textContent = formatBuildDuration(state) + ' — click Launch Analysis.';
           launchBtn.disabled = false;
         }
       } else if (state.phase === 'error') {
@@ -788,8 +795,8 @@
       if (data.rebuilt) {
         var statusEl = document.getElementById('importStatus');
         startBuildTimer(statusEl);
-        pollBuildStatus(statusEl, {disabled: false}, {disabled: true}, function() {
-          statusEl.innerHTML = 'Build complete. <button type="button" class="btn btn-launch" id="importLaunchBtn">Launch Analysis</button>';
+        pollBuildStatus(statusEl, {disabled: false}, {disabled: true}, function(state) {
+          statusEl.innerHTML = formatBuildDuration(state) + '. <button type="button" class="btn btn-launch" id="importLaunchBtn">Launch Analysis</button>';
           document.getElementById('importLaunchBtn').onclick = function() {
             postJson('/launch', {}).then(function() {
               window.location.href = 'http://localhost:8080';

@@ -9,11 +9,27 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 {%- endfor %}
     && rm -rf /var/lib/apt/lists/*
 
+{%- if r_python_packages %}
+RUN python3 -m venv /opt/r-python \
+    && /opt/r-python/bin/pip install --no-cache-dir --upgrade pip \
+    && /opt/r-python/bin/pip install --no-cache-dir \
+{%- for package in r_python_packages %}
+        {{ package }} \
+{%- endfor %}
+    && /opt/r-python/bin/python - <<'PY'
+{% for package in r_python_packages -%}
+import {{ package }}
+print("verified python package: {{ package }}")
+{% endfor -%}
+PY
+{%- endif %}
+
 RUN Rscript - <<'RS'
 
 cran <- "{{ cran_snapshot }}"
 options(repos = c(CRAN = cran))
 options(Ncpus = min(4L, parallel::detectCores()))
+options(timeout = 600)
 
 install_and_check <- function(pkg) {
   install.packages(pkg)
@@ -30,13 +46,18 @@ BiocManager::install(version = "{{ bioc_version }}", ask = FALSE, update = FALSE
 
 options(repos = BiocManager::repositories(site_repository = cran))
 
-BiocManager::install(
-  c(
+targets <- c(
     {%- set install_packages = (r_cran_packages | reject("equalto", "BiocManager") | list) + r_bioc_packages -%}
     {% for package in install_packages %}"{{ package }}"{% if not loop.last %}, {% endif %}{% endfor %}
-  ),
-  ask = FALSE, update = FALSE
 )
+for (attempt in seq_len(4)) {
+  missing <- setdiff(targets, rownames(installed.packages()))
+  if (length(missing) == 0) break
+  if (attempt > 1) Sys.sleep(10)
+  try(BiocManager::install(missing, ask = FALSE, update = FALSE))
+}
+still_missing <- setdiff(targets, rownames(installed.packages()))
+if (length(still_missing)) stop("install failed after retries: ", paste(still_missing, collapse = ", "))
 {% for package in r_cran_packages -%}
 stopifnot(requireNamespace("{{ package }}", quietly = TRUE))
 {% endfor -%}
@@ -87,6 +108,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=builder /usr/local/lib/R/site-library /usr/local/lib/R/site-library
+{%- if r_python_packages %}
+COPY --from=builder /opt/r-python /opt/r-python
+ENV RETICULATE_PYTHON=/opt/r-python/bin/python
+{%- endif %}
 
 WORKDIR /app
 COPY R/ /app/R/

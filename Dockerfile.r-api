@@ -14,6 +14,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libxml2-dev \
     libhdf5-dev \
     zlib1g-dev \
+    python3 \
+    python3-venv \
     libfontconfig1-dev \
     libfreetype6-dev \
     libpng-dev \
@@ -28,12 +30,30 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libproj-dev \
     libudunits2-dev \
     && rm -rf /var/lib/apt/lists/*
+RUN python3 -m venv /opt/r-python \
+    && /opt/r-python/bin/pip install --no-cache-dir --upgrade pip \
+    && /opt/r-python/bin/pip install --no-cache-dir \
+        leidenalg \
+        numpy \
+        pandas \
+        scipy \
+    && /opt/r-python/bin/python - <<'PY'
+import leidenalg
+print("verified python package: leidenalg")
+import numpy
+print("verified python package: numpy")
+import pandas
+print("verified python package: pandas")
+import scipy
+print("verified python package: scipy")
+PY
 
 RUN Rscript - <<'RS'
 
 cran <- "https://packagemanager.posit.co/cran/2024-10-01"
 options(repos = c(CRAN = cran))
 options(Ncpus = min(4L, parallel::detectCores()))
+options(timeout = 600)
 
 install_and_check <- function(pkg) {
   install.packages(pkg)
@@ -48,11 +68,16 @@ BiocManager::install(version = "3.19", ask = FALSE, update = FALSE)
 
 options(repos = BiocManager::repositories(site_repository = cran))
 
-BiocManager::install(
-  c("plumber", "jsonlite", "hdf5r", "Matrix", "remotes", "SeuratObject", "Seurat", "leidenbase", "NMF", "Biobase", "SummarizedExperiment", "SingleCellExperiment"
-  ),
-  ask = FALSE, update = FALSE
+targets <- c("plumber", "jsonlite", "hdf5r", "Matrix", "remotes", "SeuratObject", "Seurat", "NMF", "Biobase", "SummarizedExperiment", "SingleCellExperiment"
 )
+for (attempt in seq_len(4)) {
+  missing <- setdiff(targets, rownames(installed.packages()))
+  if (length(missing) == 0) break
+  if (attempt > 1) Sys.sleep(10)
+  try(BiocManager::install(missing, ask = FALSE, update = FALSE))
+}
+still_missing <- setdiff(targets, rownames(installed.packages()))
+if (length(still_missing)) stop("install failed after retries: ", paste(still_missing, collapse = ", "))
 stopifnot(requireNamespace("plumber", quietly = TRUE))
 stopifnot(requireNamespace("jsonlite", quietly = TRUE))
 stopifnot(requireNamespace("hdf5r", quietly = TRUE))
@@ -61,11 +86,11 @@ stopifnot(requireNamespace("remotes", quietly = TRUE))
 stopifnot(requireNamespace("BiocManager", quietly = TRUE))
 stopifnot(requireNamespace("SeuratObject", quietly = TRUE))
 stopifnot(requireNamespace("Seurat", quietly = TRUE))
-stopifnot(requireNamespace("leidenbase", quietly = TRUE))
 stopifnot(requireNamespace("NMF", quietly = TRUE))
 stopifnot(requireNamespace("Biobase", quietly = TRUE))
 stopifnot(requireNamespace("SummarizedExperiment", quietly = TRUE))
 stopifnot(requireNamespace("SingleCellExperiment", quietly = TRUE))
+
 
 remotes::install_github(
   "YingMa0107/CARD",
@@ -74,7 +99,6 @@ remotes::install_github(
   upgrade = "never"
 )
 stopifnot(requireNamespace("CARD", quietly = TRUE))
-
 remotes::install_github(
   "xuranw/MuSiC",
   ref = "f21fe67f5670d5e9fca0ad7550abaae3423eb59c",
@@ -84,7 +108,7 @@ remotes::install_github(
 stopifnot(requireNamespace("MuSiC", quietly = TRUE))
 
 required <- c(
-  "plumber", "jsonlite", "hdf5r", "Matrix", "remotes", "BiocManager", "SeuratObject", "Seurat", "leidenbase", "NMF", "Biobase", "SummarizedExperiment", "SingleCellExperiment", "CARD"
+  "plumber", "jsonlite", "hdf5r", "Matrix", "remotes", "BiocManager", "SeuratObject", "Seurat", "NMF", "Biobase", "SummarizedExperiment", "SingleCellExperiment", "CARD", "MuSiC"
 )
 for (pkg in required) {
   if (!requireNamespace(pkg, quietly = TRUE)) {
@@ -112,6 +136,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libhdf5-103 \
     libhdf5-hl-100 \
     zlib1g \
+    python3 \
+    libpython3-dev \
     libfontconfig1 \
     libfreetype6 \
     libpng16-16 \
@@ -129,6 +155,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=builder /usr/local/lib/R/site-library /usr/local/lib/R/site-library
+COPY --from=builder /opt/r-python /opt/r-python
+ENV RETICULATE_PYTHON=/opt/r-python/bin/python
 
 WORKDIR /app
 COPY R/ /app/R/

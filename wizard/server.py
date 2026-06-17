@@ -6,6 +6,7 @@ import os
 import subprocess
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.error import URLError
@@ -31,6 +32,7 @@ _build_state = {
     "error": None,
     "started_at": None,
     "finished_at": None,
+    "duration_seconds": None,
 }
 _build_lock = threading.Lock()
 
@@ -206,6 +208,7 @@ def build_context(catalog, selected):
     r_cran = list(r["packages_cran"])
     r_bioc = []
     r_github = []
+    r_python = []
     r_build_apt = list(r["build_apt"])
     r_runtime_apt = list(r["runtime_apt"])
 
@@ -224,6 +227,7 @@ def build_context(catalog, selected):
         r_cran += deps.get("r_cran", [])
         r_bioc += deps.get("r_bioc", [])
         r_github += deps.get("r_github", [])
+        r_python += deps.get("r_python", [])
         r_build_apt += deps.get("apt_build_r", [])
         r_runtime_apt += deps.get("apt_runtime_r", [])
 
@@ -263,6 +267,7 @@ def build_context(catalog, selected):
         "r_cran_packages": unique(r_cran),
         "r_bioc_packages": unique(r_bioc),
         "r_github_packages": unique(r_github),
+        "r_python_packages": unique(r_python),
         "r_required_packages": unique(r_required),
         "r_build_apt": unique(r_build_apt),
         "r_runtime_apt": unique(r_runtime_apt),
@@ -328,6 +333,49 @@ def now_text():
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def log_build_timing(event):
+    print(json.dumps(event, sort_keys=True), flush=True)
+
+
+def build_service(service_name):
+    started_at = now_text()
+    start = time.perf_counter()
+
+    try:
+        subprocess.run(
+            ["docker", "compose", "build", "--no-cache", service_name],
+            cwd=ROOT,
+            check=True,
+        )
+        status = "ok"
+        error = None
+    except Exception as exc:
+        status = "error"
+        error = str(exc)
+
+    finished_at = now_text()
+    seconds = round(time.perf_counter() - start, 2)
+
+    event = {
+        "event": "dd_build_timing",
+        "phase": "service",
+        "service": service_name,
+        "seconds": seconds,
+        "started_at": started_at,
+        "finished_at": finished_at,
+        "status": status,
+    }
+    if error:
+        event["error"] = error
+
+    log_build_timing(event)
+
+    if error:
+        raise RuntimeError(f"{service_name} build failed: {error}")
+
+    return event
+
+
 def start_build(context):
     with _build_lock:
         if _build_state["running"]:
@@ -340,6 +388,7 @@ def start_build(context):
                 "error": None,
                 "started_at": now_text(),
                 "finished_at": None,
+                "duration_seconds": None,
             }
         )
         threading.Thread(target=run_build, args=(context,), daemon=True).start()
@@ -347,18 +396,64 @@ def start_build(context):
 
 
 def run_build(context):
+    started_at = now_text()
+    start = time.perf_counter()
+    service_events = []
+
     try:
-        subprocess.run(["docker", "compose", "build", "--no-cache"], cwd=ROOT, check=True)
+        services = ["r-api", "python-api"]
+
+        with ThreadPoolExecutor(max_workers=len(services)) as executor:
+            futures = [executor.submit(build_service, service) for service in services]
+
+            for future in as_completed(futures):
+                service_events.append(future.result())
+
+        finished_at = now_text()
+        seconds = round(time.perf_counter() - start, 2)
+
+        total_event = {
+            "event": "dd_build_timing",
+            "phase": "total",
+            "seconds": seconds,
+            "started_at": started_at,
+            "finished_at": finished_at,
+            "status": "ok",
+            "config_hash": context["config_hash"],
+            "selected_methods": context["selected_methods"],
+            "services": {item["service"]: item["seconds"] for item in service_events},
+        }
+        log_build_timing(total_event)
+
         with _build_lock:
             _build_state["running"] = False
             _build_state["phase"] = "done"
-            _build_state["finished_at"] = now_text()
+            _build_state["finished_at"] = finished_at
+            _build_state["duration_seconds"] = seconds
     except Exception as exc:
+        finished_at = now_text()
+        seconds = round(time.perf_counter() - start, 2)
+
+        error_event = {
+            "event": "dd_build_timing",
+            "phase": "total",
+            "seconds": seconds,
+            "started_at": started_at,
+            "finished_at": finished_at,
+            "status": "error",
+            "config_hash": context["config_hash"],
+            "selected_methods": context["selected_methods"],
+            "error": str(exc),
+            "services": {item["service"]: item["seconds"] for item in service_events},
+        }
+        log_build_timing(error_event)
+
         with _build_lock:
             _build_state["running"] = False
             _build_state["phase"] = "error"
             _build_state["error"] = str(exc)
-            _build_state["finished_at"] = now_text()
+            _build_state["finished_at"] = finished_at
+            _build_state["duration_seconds"] = seconds
 
 
 def get_build_state():

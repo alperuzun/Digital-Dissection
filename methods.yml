@@ -139,12 +139,13 @@ methods:
       r_cran:
         - SeuratObject
         - Seurat
-        - leidenbase
       r_bioc:
         - Biobase
         - SummarizedExperiment
         - SingleCellExperiment
       apt_build_r:
+        - python3
+        - python3-venv
         - libfontconfig1-dev
         - libfreetype6-dev
         - libpng-dev
@@ -154,11 +155,9 @@ methods:
         - libharfbuzz-dev
         - libgsl-dev
         - libsodium-dev
-        - libgdal-dev
-        - libgeos-dev
-        - libproj-dev
-        - libudunits2-dev
       apt_runtime_r:
+        - python3
+        - libpython3-dev
         - libfontconfig1
         - libfreetype6
         - libpng16-16
@@ -169,10 +168,11 @@ methods:
         - libgsl27
         - libsodium23
         - libgomp1
-        - libgdal30
-        - libgeos-c1v5
-        - libproj22
-        - libudunits2-0
+      r_python:
+        - leidenalg
+        - numpy
+        - pandas
+        - scipy
     ui:
       enabled_tabs:
         - tab1
@@ -271,6 +271,16 @@ methods:
         - repo: xuranw/MuSiC
           ref: f21fe67f5670d5e9fca0ad7550abaae3423eb59c
           package: MuSiC
+      apt_build_r:
+        - libgdal-dev
+        - libgeos-dev
+        - libproj-dev
+        - libudunits2-dev
+      apt_runtime_r:
+        - libgdal30
+        - libgeos-c1v5
+        - libproj22
+        - libudunits2-0
     compose:
       environment:
         python-api:

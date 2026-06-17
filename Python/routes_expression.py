@@ -11,7 +11,7 @@ from state import norm_barcode, state
 @app.route("/barchart", methods=["POST"])
 def barchart():
     data = request.get_json(silent=True)
-    barcodes = data.get("barcodes")
+    barcodes = data.get("barcodes") or []
     mode = data.get("mode")
     log_base = data.get("log_base")
     top_n = data.get("top_n")
@@ -28,6 +28,8 @@ def barchart():
             seen.add(key)
 
     result = compute_expr_from_barcode_idxs(barcode_idxs, mode, log_base)
+    if result is None:
+        return jsonify({"error": "No valid barcodes were provided for barchart."}), 400
     vec_raw, vec_cp10k, vec_log = result
 
     sort_indices = np.argsort(vec_log)
@@ -45,11 +47,11 @@ def barchart():
 @app.route("/heatmap", methods=["POST"])
 def heatmap():
     data = request.get_json(silent=True)
-    barcodes = data.get("barcodes")
+    barcodes = data.get("barcodes") or []
     mode = data.get("mode")
     log_base = data.get("log_base")
     top_n = data.get("top_n")
-    roi_labels = data.get("roi_labels")
+    roi_labels = data.get("roi_labels") or []
     filtered_gene_prefixes = data.get("filtered_gene_prefixes", [])
 
     barcode_idxs_per_roi = []
@@ -66,11 +68,20 @@ def heatmap():
         barcode_idxs_per_roi.append(roi_barcode_idxs)
 
     roi_expression = []
-    for roi in barcode_idxs_per_roi:
-        vec_raw, vec_cp10k, vec_log = compute_expr_from_barcode_idxs(roi, mode, log_base)
+    valid_labels = []
+    for label, roi in zip(roi_labels, barcode_idxs_per_roi):
+        result = compute_expr_from_barcode_idxs(roi, mode, log_base)
+        if result is None:
+            continue
+        vec_raw, vec_cp10k, vec_log = result
         roi_expression.append(vec_log)
+        valid_labels.append(label)
+
+    if len(roi_expression) < 2:
+        return jsonify({"error": "Heatmap requires at least two valid barcode groups."}), 400
 
     roi_expression = np.stack(roi_expression, axis=1)
+    roi_labels = valid_labels
 
     variance = roi_expression.var(axis=1)
     sort_indices = np.argsort(variance)
@@ -80,7 +91,7 @@ def heatmap():
     sort_indices = sort_indices[:top_n]
     roi_expression_selected = roi_expression[sort_indices, :]
     gene_labels = [state.gene_names[i] for i in sort_indices]
-    title = f"Heatmap of top {top_n} variable genes ({mode}) across {len(barcodes)} ROIs, log base {log_base}"
+    title = f"Heatmap of top {top_n} variable genes ({mode}) across {len(roi_labels)} groups, log base {log_base}"
     matrix = roi_expression_selected.tolist()
 
     return jsonify({"status": "ok", "matrix": matrix, "roi_labels": roi_labels, "gene_labels": gene_labels, "title": title})

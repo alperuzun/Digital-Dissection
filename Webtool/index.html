@@ -1387,7 +1387,7 @@
 
             <div class="cluster-grid">
               <div class="field">
-                <label for="cmbBanksyAlgo">Clustering Algorithm</label>
+                <label for="cmbBanksyAlgo">Clustering Method</label>
                 <select id="cmbBanksyAlgo">
                   <option value="leiden">Leiden</option>
                   <option value="louvain">Louvain</option>
@@ -1463,6 +1463,13 @@
                   <option value="10">base-10</option>
                   <option value="raw">Raw Counts</option>
                   <option value="cp10k">Raw Counts per 10K</option>
+                </select>
+              </div>
+              <div>
+                <label for="cmbGraphGroup" style="font-size: 0.75rem;">Group</label>
+                <select id="cmbGraphGroup" style="width: 200px;">
+                  <option value="roi">ROI</option>
+                  <option value="all">All spots</option>
                 </select>
               </div>
               <div>
@@ -3409,10 +3416,17 @@
 
     async function loadHubGenesForCluster(clusterId) {
       var top_n = document.getElementById('spnTopNHubGenes').value;
+      var finishTiming = startRuntimeTimer("hub_genes", {cluster_id: clusterId, top_n: top_n});
+
+      try {
       const response = await fetch(
           `${PYTHON_API}/hub_genes?job_id=${encodeURIComponent(window.currentJobID)}&cluster_id=${encodeURIComponent(clusterId)}&top_n=${encodeURIComponent(top_n)}`
       );
       const hubGenes = await response.json();
+      if (!response.ok) {
+        finishTiming("error", {error: hubGenes.error || "hub_genes request failed"});
+        return;
+      }
 
       var drugList = `<h3 style="margin-top: 0; font-size: 1rem; flex-basis: 100%; color: #333;">Top ${hubGenes.length} Hub Genes from ${clusterId}</h3>`;
 
@@ -3432,6 +3446,10 @@
       document.getElementById('hubGenesList').innerHTML = drugList;
       document.getElementById('drugLookupPanel').innerHTML =
           '<p style="color: #999; text-align: center; padding: 2rem;">Click on a hub gene to view drug candidates</p>';
+      finishTiming("ok", {n_hub_genes: hubGenes.length});
+      } catch (err) {
+        finishTiming("error", {error: err.message || String(err)});
+      }
     }
 
     // Keep selected row highlighted
@@ -3677,6 +3695,7 @@
       window.clusterSpots = null;
       window.seuratClusterSpots = null;
       window.barcodeToSpotMap = null;
+      updateGraphGroupDropdown();
       clearQCMetricOverlay();
       refreshTissueSpotOverlay();
       updateFileUploadButtons();
@@ -3727,6 +3746,7 @@
         window.clusterSpots = null;
         window.seuratClusterSpots = null;
         window.barcodeToSpotMap = null;
+        updateGraphGroupDropdown();
         clearQCMetricOverlay();
         refreshTissueSpotOverlay();
         statusEl.textContent = "Upload successful";
@@ -3747,11 +3767,16 @@
 
       var file = this.files[0];
       var statusEl = document.getElementById("statusH5");
+      var finishTiming = startRuntimeTimer("load_expression_data", {filename: file.name});
 
       var data = await uploadFile(PYTHON_API + "/upload_h5", "file", file, statusEl);
-      if (!data) return;
+      if (!data) {
+        finishTiming("error", {error: statusEl.textContent || "upload failed"});
+        return;
+      }
 
       statusEl.textContent = "Upload successful";
+      finishTiming("ok", {n_genes: data.n_genes, n_barcodes: data.n_barcodes});
       window.h5Uploaded = true;
       window.barcodeToSpotMap = null;
       clearQCMetricOverlay();
@@ -3802,11 +3827,13 @@
       formData.append("features_tsv", window.featuresFile);
       formData.append("matrix_mtx", window.matrixFile);
 
+      var finishTiming = startRuntimeTimer("create_h5", {});
       try {
         var response = await fetch(PYTHON_API + "/convert_10x_to_h5", { method: "POST", body: formData });
         if (!response.ok) {
           var errorData = await response.json();
           statusEl.textContent = "Error: " + (errorData.error || "Conversion failed");
+          finishTiming("error", {error: errorData.error || "Conversion failed"});
           return;
         }
 
@@ -3820,8 +3847,10 @@
         link.remove();
         window.URL.revokeObjectURL(url);
         statusEl.textContent = "Downloaded; load the h5 file below";
+        finishTiming("ok", {bytes: blob.size});
       } catch (err) {
         statusEl.textContent = "Conversion failed";
+        finishTiming("error", {error: err.message || String(err)});
         console.error("10x conversion error:", err);
       }
     });
@@ -4340,18 +4369,95 @@
       window.violinGenes = genes;
     });
 
+    function updateGraphGroupDropdown() {
+      var select = document.getElementById("cmbGraphGroup");
+      if (!select) return;
+
+      var selected = select.value || "roi";
+      select.innerHTML = "<option value=\"roi\">ROI</option><option value=\"all\">All spots</option>";
+
+      if (window.clusterSpots && window.clusterSpots.cluster) {
+        var clusters = Array.from(new Set(window.clusterSpots.cluster.map(String))).sort();
+        clusters.forEach(function(clusterId) {
+          var option = document.createElement("option");
+          option.value = "cluster:" + clusterId;
+          option.textContent = "Cluster " + clusterId;
+          select.appendChild(option);
+        });
+      }
+
+      select.value = Array.from(select.options).some(function(option) {return option.value === selected;}) ? selected : "roi";
+    }
+
+    async function getAllSpotBarcodes() {
+      var response = await fetch(PYTHON_API + "/barcodes");
+      var data = await response.json();
+      return data.barcodes || [];
+    }
+
+    function getVisibleRoiGroups() {
+      return window.roiList.filter(function(r) {return r.show;}).map(function(selected) {
+        return {
+          label: selected.label,
+          barcodes: selected.spots.map(function(s) {return s.barcode;})
+        };
+      });
+    }
+
+    function getClusterGroups() {
+      if (!window.clusterSpots || !window.clusterSpots.cluster) return [];
+
+      var clusters = Array.from(new Set(window.clusterSpots.cluster.map(String))).sort();
+      return clusters.map(function(clusterId) {
+        var barcodes = [];
+        for (var i = 0; i < window.clusterSpots.barcode.length; i++) {
+          if (String(window.clusterSpots.cluster[i]) === clusterId) {
+            barcodes.push(window.clusterSpots.barcode[i]);
+          }
+        }
+        return {label: "Cluster " + clusterId, barcodes: barcodes};
+      });
+    }
+
+    async function getBarchartBarcodes() {
+      var group = document.getElementById("cmbGraphGroup").value;
+
+      if (group && group.indexOf("cluster:") === 0) {
+        var clusterId = group.slice("cluster:".length);
+        var cluster = getClusterGroups().find(function(item) {return item.label === "Cluster " + clusterId;});
+        return cluster ? cluster.barcodes : [];
+      }
+
+      if (group === "all") {
+        return await getAllSpotBarcodes();
+      }
+
+      var roiBarcodes = [];
+      getVisibleRoiGroups().forEach(function(group) {
+        roiBarcodes = roiBarcodes.concat(group.barcodes);
+      });
+      return roiBarcodes.length ? roiBarcodes : await getAllSpotBarcodes();
+    }
+
 
     // Generate Barchart
-    document.getElementById("btnGenerateBarchart").addEventListener("click", function() {
-      var roi = (window.roiList).filter(function(r) {return r.show;});
-      var barcodes = [];
-      roi.forEach(function(selected) {
-            selected.spots.forEach(function(s) {barcodes.push(s.barcode);});
-      });
+    document.getElementById("btnGenerateBarchart").addEventListener("click", async function() {
+      var barcodes = await getBarchartBarcodes();
+      if (!barcodes.length) {
+        alert("No spots are available for the barchart.");
+        return;
+      }
       var mode = document.getElementById("cmbAggregate").value;
       var topN = parseInt(document.getElementById("spnTopN").value, 10);
       var logBase = document.getElementById("cmbDataTransformation").value;
       var filteredGenePrefixes = getFilteredGenePrefixesGraphs();
+      var finishTiming = startRuntimeTimer("barchart", {
+        group: document.getElementById("cmbGraphGroup").value,
+        mode: mode,
+        top_n: topN,
+        log_base: logBase,
+        n_barcodes: barcodes.length
+      });
 
 
       fetch(PYTHON_API + "/barchart", {
@@ -4365,10 +4471,19 @@
           filtered_gene_prefixes: filteredGenePrefixes
         })
       })
-      .then(function(response) {return response.json();})
+      .then(function(response) {
+        return response.json().then(function(data) {
+          if (!response.ok || data.error) throw new Error(data.error || "Barchart request failed");
+          return data;
+        });
+      })
       .then(function(data) {
         var win = window.open("", "_blank", "width=800,height=600,left=100,top=80,scrollbars=yes,resizable=yes");
-        if (!win) { alert("Allow pop-ups for this page."); return; }
+        if (!win) {
+          finishTiming("error", {error: "popup blocked"});
+          alert("Allow pop-ups for this page.");
+          return;
+        }
         var doc = win.document;
         doc.open();
         var parts = [];
@@ -4385,11 +4500,13 @@
             {title: data.title, xaxis: {title: "Gene", tickangle: -65}, yaxis: {title: "Log Expression (Count per 10k)"}, margin: {b: 120}},
             {scrollZoom: true, displayModeBar: true, responsive: true, displaylogo: false, toImageButtonOptions: {format: "png", filename: "barchart", scale: 3}}
           );
+          finishTiming("ok", {n_genes: data.gene_names.length});
         };
         doc.head.appendChild(plotlyScript);
 
       })
       .catch(function(err) {
+        finishTiming("error", {error: err.message || String(err)});
         console.error("Barchart error:", err);
         alert("Barchart error: " + (err.message || err));
       });
@@ -4397,23 +4514,30 @@
 
     // Generate heatmap
     document.getElementById("btnGenerateHeatmap").addEventListener("click", function() {
-      var roi = (window.roiList).filter(function(r) {return r.show;});
-      if (roi.length < 2) {
-        alert("At least 2 ROIs are needed for the heatmap.");
+      var groups = getVisibleRoiGroups();
+      var usedClusters = false;
+      if (groups.length < 2) {
+        groups = getClusterGroups();
+        usedClusters = true;
+      }
+      if (groups.length < 2) {
+        alert("Heatmap requires at least two groups. Select at least two ROIs or run clustering first.");
         return;
       }
-      var barcodes = [];
-      var roi_labels = [];
-      roi.forEach(function(selected) {
-        var spotBarcodes = [];
-        selected.spots.forEach(function(s) {spotBarcodes.push(s.barcode);})
-        barcodes.push(spotBarcodes);
-        roi_labels.push(selected.label);
-      });
+      var groupAxisLabel = usedClusters ? "Cluster" : "ROI";
+      var barcodes = groups.map(function(group) {return group.barcodes;});
+      var roi_labels = groups.map(function(group) {return group.label;});
       var mode = document.getElementById("cmbAggregate").value;
       var topN = parseInt(document.getElementById("spnTopN").value, 10);
       var logBase = document.getElementById("cmbDataTransformation").value;
       var filteredGenePrefixes = getFilteredGenePrefixesGraphs();
+      var finishTiming = startRuntimeTimer("heatmap", {
+        group_axis: groupAxisLabel,
+        mode: mode,
+        top_n: topN,
+        log_base: logBase,
+        n_groups: groups.length
+      });
 
 
       fetch(PYTHON_API + "/heatmap", {
@@ -4428,10 +4552,19 @@
           filtered_gene_prefixes: filteredGenePrefixes
         })
       })
-      .then(function(response) {return response.json();})
+      .then(function(response) {
+        return response.json().then(function(data) {
+          if (!response.ok || data.error) throw new Error(data.error || "Heatmap request failed");
+          return data;
+        });
+      })
       .then(function(data) {
         var win = window.open("", "_blank", "width=800,height=600,left=100,top=80,scrollbars=yes,resizable=yes");
-        if (!win) { alert("Allow pop-ups for this page."); return; }
+        if (!win) {
+          finishTiming("error", {error: "popup blocked"});
+          alert("Allow pop-ups for this page.");
+          return;
+        }
         var doc = win.document;
         doc.open();
         var parts = [];
@@ -4453,13 +4586,15 @@
               colorbar: { title: "Log expr.", tickfont: { size: 11 } },
               hovertemplate: "%{y} | %{x}: %{z:.2f}<extra></extra>"
             }],
-            {title: data.title, xaxis: {title: "ROI"}, yaxis: {title: "Gene"}},
+            {title: data.title, xaxis: {title: groupAxisLabel}, yaxis: {title: "Gene"}},
             {scrollZoom: true, displayModeBar: true, responsive: true, displaylogo: false, toImageButtonOptions: {format: "png", filename: "heatmap", scale: 3}}
           );
+          finishTiming("ok", {n_genes: data.gene_labels.length, n_groups: data.roi_labels.length});
         };
         doc.head.appendChild(plotlyScript);
       })
       .catch(function(err) {
+        finishTiming("error", {error: err.message || String(err)});
         console.error("Heatmap error:", err);
         alert("Heatmap error: " + (err.message || err));
       });
@@ -4667,13 +4802,23 @@
       // TODO: May set this to a default log value
       // Uses the same data transformation in the parameters
       var logBase = document.getElementById("cmbDataTransformation").value;
+      var finishTiming = startRuntimeTimer("gene_lookup", {
+        n_genes: genes.length,
+        n_barcodes: barcodes.length,
+        log_base: logBase
+      });
 
+      try {
       const geneLookupResponse = await fetch(PYTHON_API + "/gene_lookup", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({genes: genes, barcodes: barcodes, log_base: logBase})
       })
       const geneLookupData = await geneLookupResponse.json();
+      if (!geneLookupResponse.ok || geneLookupData.error) {
+        finishTiming("error", {error: geneLookupData.error || "gene_lookup failed"});
+        return;
+      }
 
       window.lastGeneSearchResult = geneLookupData;
 
@@ -4693,6 +4838,11 @@
       document.getElementById("cmbGeneVisualize").style.display = "block";
 
       openGeneSearchTablePopup(geneLookupData, barcodeToSpot);
+      finishTiming("ok", {n_results: geneLookupData.results ? geneLookupData.results.length : 0});
+      } catch (err) {
+        finishTiming("error", {error: err.message || String(err)});
+        alert("Gene lookup error: " + (err.message || err));
+      }
     });
 
     // Gene Visualize
@@ -4961,6 +5111,12 @@
 
       var statusEl = document.getElementById("deStatus");
       statusEl.textContent = "Running differential expression...";
+      var finishTiming = startRuntimeTimer("differential_expression", {
+        mode: mode,
+        top_n_genes: topNGenes,
+        group_a_label: groupALabel,
+        group_b_label: groupBLabel
+      });
       try {
         var response = await fetch(PYTHON_API + "/differential_expression", {
           method: "POST",
@@ -4975,6 +5131,7 @@
         });
         var data = await response.json();
         if (!response.ok || data.error) {
+          finishTiming("error", {error: data.error || "Differential expression failed."});
           alert(data.error || "Differential expression failed.");
           statusEl.textContent = "DE failed.";
           return;
@@ -4983,7 +5140,13 @@
         window.lastDifferentialExpressionResult = data;
         showDEResults(data);
         statusEl.textContent = data.group_a_label + " (" + data.n_group_a + " spots) vs " + data.group_b_label + " (" + data.n_group_b + " spots)";
+        finishTiming("ok", {
+          n_group_a: data.n_group_a,
+          n_group_b: data.n_group_b,
+          n_results: data.results ? data.results.length : 0
+        });
       } catch (err) {
+        finishTiming("error", {error: err.message || String(err)});
         statusEl.textContent = "DE failed.";
         alert("Differential expression error: " + (err.message || err));
       }
@@ -5092,19 +5255,33 @@
       var btn = this;
       btn.textContent = "Running Clustering";
       btn.disabled = true;
+      var clusterPayload = {
+        clusterMethod: window.clusterMethod,
+        ncells: window.ncells,
+        resolution: window.resolution,
+        seed: window.seed,
+        spatial_aware_clustering: window.spatial_aware_clustering
+      };
+      var finishTiming = startRuntimeTimer("seurat_clustering", {
+        clusterMethod: window.clusterMethod,
+        resolution: window.resolution,
+        ncells: window.ncells,
+        seed: window.seed
+      });
       
       fetch(PYTHON_API + "/run_cluster", {
         headers: {"Content-Type": "application/json"},
         method: "POST",
-        body: JSON.stringify({
-          clusterMethod: window.clusterMethod,
-          ncells: window.ncells,
-          resolution: window.resolution,
-          seed: window.seed,
-          spatial_aware_clustering: window.spatial_aware_clustering
-        })
+        body: JSON.stringify(clusterPayload)
       })
-      .then(function(response) {return response.json();})
+      .then(function(response) {
+        return response.json().then(function(data) {
+          if (!response.ok || (data && data.error)) {
+            throw new Error((data && data.error) || "Seurat clustering request failed");
+          }
+          return data;
+        });
+      })
       .then(function(data) {
         window.clusterSpots = data.spots;
         var spot = data.spots;
@@ -5120,8 +5297,11 @@
         window.spotColorMode = 'Discrete';
         refreshTissueSpotOverlay();
         updateDEClusterDropdowns();
+        updateGraphGroupDropdown();
+        finishTiming("ok", {n_spots: spot.barcode.length});
       })
       .catch(function(err) {
+        finishTiming("error", {error: err.message || String(err)});
         console.error("Clustering error:", err);
         alert("Clustering error: " + (err.message || err));
       })
@@ -5139,6 +5319,7 @@
       window.spotColorMode = 'Discrete';
       refreshTissueSpotOverlay();
       updateDEClusterDropdowns();
+      updateGraphGroupDropdown();
     });
 
     // Run BANKSY cluster button
@@ -5157,6 +5338,7 @@
         use_agf: window.banksyUseAgf,
         seed: window.seed
       };
+      var finishTiming = startRuntimeTimer("banksy_clustering", banksyPayload);
 
       fetch(banksyUrl, {
         headers: {"Content-Type": "application/json"},
@@ -5190,8 +5372,11 @@
         window.spotColorMode = 'Discrete';
         refreshTissueSpotOverlay();
         updateDEClusterDropdowns();
+        updateGraphGroupDropdown();
+        finishTiming("ok", {n_spots: spot.barcode.length});
       })
       .catch(function(err) {
+        finishTiming("error", {error: err.message || String(err)});
         console.error("BANKSY clustering error:", err);
         alert("BANKSY clustering error: " + (err.message || err));
       })
@@ -5209,6 +5394,7 @@
       window.spotColorMode = 'Discrete';
       refreshTissueSpotOverlay();
       updateDEClusterDropdowns();
+      updateGraphGroupDropdown();
     });
 
     // Gene Filter Proteinarium options
@@ -5278,6 +5464,12 @@
       btn.textContent = "Running Proteinarium";
       btn.disabled = true;
 
+      var finishTiming = startRuntimeTimer("proteinarium_dendrogram", {
+        top_n: top_n,
+        n_barcodes: barcodes.length,
+        filtered_gene_prefixes: filteredGenesProteinarium
+      });
+
       fetch(PYTHON_API + "/run_proteinarium", {
         headers: {"Content-Type": "application/json"},
         method: "POST",
@@ -5298,11 +5490,14 @@
               window.currentJobID = data.job_id;
               window.dendrogramUrl = PYTHON_API + data.dendrogram_image_url;
               window.popUpWindow = showDendrogramImage(window.dendrogramUrl + "&_=" + Date.now(), popupWin);
+              finishTiming("ok", {job_id: data.job_id});
           } else {
+              finishTiming("error", {error: "Proteinarium did not return an image."});
               alert("Proteinarium did not return an image.");
           }
       })
       .catch(function(err) {
+          finishTiming("error", {error: err.message || String(err)});
           if (popupWin && !popupWin.closed) {
               popupWin.document.body.innerHTML = "<p>Error: " + (err.message || String(err)) + "</" + "p>";
           } else {
@@ -5357,7 +5552,14 @@
             container2.style.display = 'block';
             comparisonToggleLabel.style.display = 'flex';
         }
-        
+
+        var finishTiming = startRuntimeTimer("ppi_graph_generation", {
+          cluster_ids: clusterIds,
+          n_clusters: clusterIds.length,
+          job_id: jobID
+        });
+
+        try {
         for (var i = 0; i < clusterIds.length; i++) {
           if (i == 0) {
             var container = container1;
@@ -5390,6 +5592,11 @@
         for (var i = 0; i < window.clusterGraphData.length; i++) {
           var inst = renderInteractiveGraph(window.clusterGraphData[i].container, window.clusterGraphData[i].graphData, window.clusterGraphMode || '2D', window.clusterGraphData[i].clusterId);
           window.clusterGraphData[i].instance = inst;
+        }
+        finishTiming("ok", {n_graphs: window.clusterGraphData.length});
+        } catch (err) {
+          finishTiming("error", {error: err.message || String(err)});
+          alert("PPI network error: " + (err.message || err));
         }
       });
 
@@ -5491,6 +5698,12 @@
 
         btn.textContent = "Running Deconvolution";
         btn.disabled = true;
+        var cardOperation = mode === "scRNAseqReference" ? "card_scrnaseq_reference" : "card_marker_reference";
+        var finishTiming = startRuntimeTimer(cardOperation, {
+          deconvolutionMode: mode,
+          annotationMethod: reference,
+          tissueType: tissueType
+        });
         try {
 
           window.clusterAvgProportionsCARD = {};
@@ -5504,6 +5717,7 @@
           if (mode == 'scRNAseqReference' && reference == 'CustomScRNAseq') {
             if (!scBarcodeColumn || !scCellTypeColumn || !scSampleColumn) {
               alert('Please provide barcode, cell type, and sample column names.');
+              finishTiming("error", {error: "missing scRNA column names"});
               return;
             }
             btn.textContent = "Running deconvolution...";
@@ -5529,11 +5743,13 @@
           var deconvolveData = await response.json();
 
           if (!response.ok || deconvolveData.error) {
+              finishTiming("error", {error: deconvolveData.error || "Request failed"});
               alert(deconvolveData.error || 'Request failed');
               return;
           }
           var barcodes = deconvolveData.barcodes;
           if (!barcodes || !Array.isArray(barcodes)) {
+              finishTiming("error", {error: "missing barcodes"});
               alert('Invalid response: missing barcodes');
               return;
           }
@@ -5619,6 +5835,7 @@
           window.deconvolutionProportions = barcodeProportions;
           window.deconvolutionClusterSpots = window.clusterSpots;
           window.deconvolutionTopicTypes = topicTypes;
+          updateGraphGroupDropdown();
 
           var CARDClusterListContent = '';
           var isMarkerReference = mode == 'MarkerReference';
@@ -5667,8 +5884,10 @@
           document.getElementById('CARDResults').style.display = 'block';
           document.getElementById('CODAtransformResults').style.display = 'block';
           document.getElementById('exportContainer').style.display = '';
+          finishTiming("ok", {n_spots: barcodes.length, n_topics: topicTypes.length});
 
       } catch (err) {
+          finishTiming("error", {error: err.message || String(err)});
           console.error("Deconvolution error:", err);
           alert("Deconvolution error: " + (err.message || err));
         } finally {
@@ -5683,6 +5902,7 @@
         if (window.deconvolutionClusterSpots && window.deconvolutionTopicTypes) {
           window.clusterSpots = window.deconvolutionClusterSpots;
           window.topicTypes = window.deconvolutionTopicTypes;
+          updateGraphGroupDropdown();
         }
         window.spotColorMode = 'proportion';
         refreshTissueSpotOverlay();
@@ -5693,6 +5913,7 @@
         if (window.deconvolutionClusterSpots && window.deconvolutionTopicTypes) {
           window.clusterSpots = window.deconvolutionClusterSpots;
           window.topicTypes = window.deconvolutionTopicTypes;
+          updateGraphGroupDropdown();
         }
         window.selectedClusterId = null;
         window.spotColorMode = 'Discrete';
@@ -6530,6 +6751,34 @@
       } catch (err) {
         statusEl.textContent = 'Could not save API key.';
       }
+    }
+
+    function startRuntimeTimer(operation, details) {
+      var startedAt = new Date().toISOString();
+      var startMs = performance.now();
+      var finished = false;
+
+      return function(status, extra) {
+        if (finished) return;
+        finished = true;
+
+        var event = {
+          event: "dd_runtime_timing",
+          operation: operation,
+          status: status || "ok",
+          seconds: Math.round((performance.now() - startMs) / 10) / 100,
+          started_at: startedAt,
+          finished_at: new Date().toISOString(),
+          details: details || {}
+        };
+
+        if (extra) {
+          event.extra = extra;
+        }
+
+        addBrowserLog("runtime", JSON.stringify(event));
+        flushBrowserLogs();
+      };
     }
 
     function addBrowserLog(level, message) {
