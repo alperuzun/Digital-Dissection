@@ -1297,7 +1297,7 @@
                 <div id="hintPositions" class="step-hint">Spot position file should be in csv format, and scale factors file should be in json format.</div>
               </div>
 
-              <div class="step-card">
+              <div class="step-card">                
                 <div class="step-title">3) Filtered Feature/Barcode Matrix File (.h5)</div>
                 <div class="step-action">
                   <button type="button" id="btnUploadH5" class="load-data-btn" disabled>Load .h5</button>
@@ -1894,7 +1894,7 @@
         <label for="qcMaxMt">Max. Mitochondrial gene % (per barcode)</label>
         <input type="number" id="qcMaxMt" min="0" max="100" value="25" step="0.1" />
       </div>
-      <div id="qcPreview" class="qc-preview">Load molecule_info.h5 to see preview.</div>
+      <div id="qcPreview" class="qc-preview">Load the filtered matrix .h5 to see preview.</div>
       <div class="modal-buttons">
         <button type="button" id="qcCancel" class="secondary">Cancel</button>
         <button type="button" id="qcApply">Apply</button>
@@ -3757,7 +3757,7 @@
       updateFileUploadButtons();
     });
 
-    // Upload molecule_info.h5
+    // Upload the filtered matrix .h5
     document.getElementById("btnUploadH5").addEventListener("click", function() {
       document.getElementById("inputH5").click();
     });

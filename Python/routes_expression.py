@@ -199,7 +199,7 @@ def convert_barcodes_to_matrix_columns(barcodes):
 @app.route("/differential_expression", methods=["POST"])
 def differential_expression():
     if state.gene_matrix is None or not state.barcode_list:
-        return jsonify({"error": "Load molecule_info.h5 first"}), 400
+        return jsonify({"error": "Load the filtered matrix .h5 first"}), 400
 
     data = request.get_json(silent=True)
     if data is None:

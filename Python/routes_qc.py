@@ -50,7 +50,7 @@ def apply_barcode_qc_filters(min_features, max_features, max_counts, max_percent
 @app.route("/qc_preview", methods=["GET"])
 def qc_preview():
     if state.gene_matrix_original is None or not state.barcode_list_original:
-        return jsonify({"error": "Load molecule_info.h5 first"}), 400
+        return jsonify({"error": "Load the filtered matrix .h5 first"}), 400
 
     min_features = request.args.get("min_features", 500, type=int)
     max_features = request.args.get("max_features", 10000, type=int)
@@ -67,7 +67,7 @@ def qc_preview():
 @app.route("/qc_metrics", methods=["POST"])
 def qc_metrics():
     if state.gene_matrix is None or not state.barcode_list:
-        return jsonify({"error": "Load molecule_info.h5 first"}), 400
+        return jsonify({"error": "Load the filtered matrix .h5 first"}), 400
     if state.coords_df is None:
         return jsonify({"error": "Load spot positions first"}), 400
 
@@ -116,7 +116,7 @@ def qc_metrics():
 @app.route("/qc_apply", methods=["POST"])
 def qc_apply():
     if state.gene_matrix_original is None or not state.barcode_list_original:
-        return jsonify({"error": "Load molecule_info.h5 first"}), 400
+        return jsonify({"error": "Load the filtered matrix .h5 first"}), 400
 
     data = request.get_json() or {}
     min_features = int(data.get("min_features", 500))
