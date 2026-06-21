@@ -236,7 +236,15 @@ def run_proteinarium_status(job_id):
     job = proteinarium_jobs.get(job_id)
     if not job:
         return jsonify({"error": "Unknown Proteinarium job."}), 404
-    return jsonify(job)
+    payload = {
+        "status": job.get("status"),
+        "progress": job.get("progress", 0),
+        "stage": job.get("stage", ""),
+        "error": job.get("error"),
+    }
+    if job.get("status") == "complete":
+        payload["result"] = job.get("result")
+    return jsonify(payload)
 
 
 @app.route("/dendrogram_image", methods=["GET"])

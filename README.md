@@ -82,14 +82,14 @@ Once the filter has been applied, the **QC Metrics Visualization** panel below l
 
 Clustering is configured just below the data loading panel on the **Cluster Selection** tab. The available methods depend on what you included at build time:
 
-- **Seurat clustering**: Choose clustering method and resolution level. For datasets larger than 50,000 spots (typical of Visium HD), the tool automatically switches to sketch-based clustering. This involves subsampling a representative set of spots (Sketch Size (Spots)) and projecting the labels back onto every spot.
+- **Seurat clustering**: Choose clustering method and resolution level. For datasets larger than 50,000 spots (typical of Visium HD), the tool automatically switches to sketch-based clustering. This involves subsampling a representative set of spots (**Sketch Size (Spots)**) and projecting the labels back onto every spot.
 - **BANKSY spatial clustering**: Choose clustering method and resolution, then tune the spatial parameters. BANKSY augments each spot's expression profile with a summary of its neighborhood (Spatial Neighbors (k_geom)), and Spatial Weight (lambda) controls how strongly that spatial context influences the result, where higher values correspond to stronger influence. BANKSY will perform clustering over the entire QC-filtered dataset.
 
 Gene filtering parameters are also available for both methods for computational efficiency on large HD datasets:
 
-- **Minimum Spots Per Gene** (default **50**): drop genes detected in fewer spots
-- **Minimum Counts Per Gene** (default **0**): drop genes below this total count across all spots
-- **HVGs** (default **2000**): number of highly variable genes used for clustering
+- **Minimum Spots Per Gene**: drop genes detected in fewer spots
+- **Minimum Counts Per Gene**: drop genes below this total count across all spots
+- **HVGs**: number of highly variable genes used for clustering
 
 Clusters will color the tissue plot and produce a draggable legend. A UMAP of Seurat's clustering result is also available following completion.
 
