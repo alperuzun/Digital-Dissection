@@ -20,7 +20,7 @@ base:
   description: Upload Visium or Visium HD data, render tissue/spots, apply QC, draw ROIs, and compute expression summaries and differential expression.
   image: 0.70
   build_cache: 2.0
-  memory: 4
+  memory: 16
   build_time: 4
   python:
     version: "3.12"
@@ -191,8 +191,8 @@ methods:
     estimates:
       image: 0.80
       build_cache: 2.6
-      memory: 8
-      build_time: 12
+      memory: 16
+      build_time: 10
 
   - id: cluster_banksy
     task: clustering
@@ -232,8 +232,8 @@ methods:
     estimates:
       image: 0.45
       build_cache: 1.5
-      memory: 8
-      build_time: 6
+      memory: 16
+      build_time: 3
 
   - id: deconv_card
     task: deconvolution
@@ -355,8 +355,8 @@ methods:
     estimates:
       image: 0.30
       build_cache: 1.0
-      memory: 6
-      build_time: 4
+      memory: 16
+      build_time: 2
 
   - id: ppi_proteinarium
     task: ppi
@@ -413,7 +413,7 @@ methods:
       image: 0.22
       build_cache: 0.3
       memory: 4
-      build_time: 3
+      build_time: 2
 
   - id: chat
     task: chat
