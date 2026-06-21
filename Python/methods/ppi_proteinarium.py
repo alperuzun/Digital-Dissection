@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 import subprocess
+import threading
 import time
 from collections import defaultdict
 from typing import Dict
@@ -33,7 +34,16 @@ def ensure_xvfb():
 
 def extract_top_genes(barcodes, top_n, output_file, filteredGenes):
     clusters_to_idxs = defaultdict(list)
-    for bc in barcodes:
+
+    if barcodes:
+        source_barcodes = barcodes
+    else:
+        source_barcodes = [
+            barcode for barcode in state.barcode_list
+            if norm_barcode(barcode) in state.barcode_to_cluster
+        ]
+
+    for bc in source_barcodes:
         key = norm_barcode(bc)
         if key not in state.barcode_to_cluster:
             continue
@@ -45,7 +55,7 @@ def extract_top_genes(barcodes, top_n, output_file, filteredGenes):
         for cluster, idxs in clusters_to_idxs.items():
             out.write(f"Cluster{cluster}=")
             selected_gene_matrix = state.gene_matrix[:, idxs]
-            mean_expression = selected_gene_matrix.mean(axis=1)
+            mean_expression = np.asarray(selected_gene_matrix.mean(axis=1)).ravel()
             sorted_genes = np.argsort(mean_expression)[::-1]
             sorted_genes_filtered = np.array([i for i in sorted_genes if not any(state.gene_names[i].startswith(prefix) for prefix in filteredGenes)])
             top_genes = sorted_genes_filtered[:top_n]
@@ -89,67 +99,144 @@ def wait_for_dendrogram_png(output_dir, timeout_sec=900):
     return None
 
 
-@app.route("/run_proteinarium", methods=["POST"])
-def run_proteinarium():
-    data = request.get_json(silent=True)
-    barcodes = data.get("barcodes")
-    top_n = int(data.get("top_n", 100))
-    filteredGenesProteinarium = data.get("filteredGenesProteinarium", [])
-    max_vertices = data.get("maxVerticesToRender", 50)
-    meta_cluster_threshold = data.get("metaClusterThreshold", 0.8)
-    bootstrapping_rounds = data.get("bootstrappingRounds", 0)
-    max_path_length = data.get("maxPathLength", 3)
-    repulsion_constant = data.get("repulsionConstant", 1.2)
-    project_name = data.get("projectName", "project")
+def set_proteinarium_job(job_id, **updates):
+    job = proteinarium_jobs.setdefault(job_id, {})
+    job.update(updates)
 
-    job_dir = os.path.join(WEBTOOL_JOB_DIR, state.job_id)
-    proteinarium_dir = os.path.join(job_dir, f"proteinarium_run_{int(time.time())}")
-    intermediate_dir = os.path.join(proteinarium_dir, "intermediate")
-    output_dir = os.path.join(proteinarium_dir, "output")
 
-    os.makedirs(intermediate_dir, exist_ok=True)
-    os.makedirs(output_dir, exist_ok=True)
+def run_proteinarium_job(job_id, data):
+    try:
+        set_proteinarium_job(job_id, status="running", progress=5, stage="Preparing input")
 
-    group1_path = os.path.join(intermediate_dir, "group1_genes.txt")
-    extract_top_genes(barcodes, top_n, group1_path, filteredGenesProteinarium)
+        barcodes = data.get("barcodes")
+        top_n = int(data.get("top_n", 100))
+        filteredGenesProteinarium = data.get("filteredGenesProteinarium", [])
+        max_vertices = data.get("maxVerticesToRender", 50)
+        meta_cluster_threshold = data.get("metaClusterThreshold", 0.8)
+        bootstrapping_rounds = data.get("bootstrappingRounds", 0)
+        max_path_length = data.get("maxPathLength", 3)
+        repulsion_constant = data.get("repulsionConstant", 1.2)
+        project_name = data.get("projectName", "project")
 
-    proteinarium_jobs[state.job_id] = {
-        "output_dir": output_dir,
-        "intermediate_dir": intermediate_dir,
-        "proteinarium_input": group1_path,
-        "project_name": project_name,
-        "max_vertices": max_vertices,
-        "meta_cluster_threshold": meta_cluster_threshold,
-        "bootstrapping_rounds": bootstrapping_rounds,
-        "max_path_length": max_path_length,
-        "repulsion_constant": repulsion_constant,
+        if not state.barcode_to_cluster:
+            raise ValueError("Run clustering first.")
+
+        state.job_id = job_id
+        job_dir = os.path.join(WEBTOOL_JOB_DIR, state.job_id)
+        proteinarium_dir = os.path.join(job_dir, f"proteinarium_run_{int(time.time())}")
+        intermediate_dir = os.path.join(proteinarium_dir, "intermediate")
+        output_dir = os.path.join(proteinarium_dir, "output")
+
+        os.makedirs(intermediate_dir, exist_ok=True)
+        os.makedirs(output_dir, exist_ok=True)
+
+        set_proteinarium_job(job_id, progress=15, stage="Extracting top genes")
+
+        group1_path = os.path.join(intermediate_dir, "group1_genes.txt")
+        extract_top_genes(barcodes, top_n, group1_path, filteredGenesProteinarium)
+
+        set_proteinarium_job(
+            job_id,
+            output_dir=output_dir,
+            intermediate_dir=intermediate_dir,
+            proteinarium_input=group1_path,
+            project_name=project_name,
+            max_vertices=max_vertices,
+            meta_cluster_threshold=meta_cluster_threshold,
+            bootstrapping_rounds=bootstrapping_rounds,
+            max_path_length=max_path_length,
+            repulsion_constant=repulsion_constant,
+        )
+
+        set_proteinarium_job(job_id, progress=30, stage="Writing Proteinarium config")
+
+        job = proteinarium_jobs[job_id]
+        config_path = write_proteinarium_config(
+            job,
+            projectName=project_name,
+            maxVerticesToRender=str(max_vertices),
+            metaClusterThreshold=str(meta_cluster_threshold),
+            bootstrappingRounds=str(bootstrapping_rounds),
+            maxPathLength=str(max_path_length),
+            repulsionConstant=str(repulsion_constant),
+        )
+
+        set_proteinarium_job(job_id, progress=45, stage="Starting Proteinarium")
+
+        log_path = os.path.join(intermediate_dir, "proteinarium.log")
+        logs = open(log_path, "w")
+        jar_path = os.path.join(PROTEINARIUM_COMMANDLINE_DIR, "Proteinarium.jar")
+
+        ensure_xvfb()
+        env = os.environ.copy()
+        env["DISPLAY"] = ":99"
+
+        p = subprocess.Popen(
+            ["java", "-jar", jar_path, f"config={config_path}"],
+            cwd=intermediate_dir,
+            stdin=subprocess.PIPE,
+            stdout=logs,
+            stderr=subprocess.STDOUT,
+            env=env,
+        )
+
+        set_proteinarium_job(job_id, process=p)
+
+        set_proteinarium_job(job_id, progress=65, stage="Waiting for dendrogram")
+
+        dendro_png_path = wait_for_dendrogram_png(output_dir)
+        if not dendro_png_path:
+            raise RuntimeError("Proteinarium did not produce a dendrogram image.")
+
+        set_proteinarium_job(job_id, dendrogram_png_path=dendro_png_path)
+
+        result = {
+            "status": "success",
+            "job_id": job_id,
+            "dendrogram_image_url": f"/dendrogram_image?job_id={job_id}",
+        }
+
+        set_proteinarium_job(
+            job_id,
+            status="complete",
+            progress=100,
+            stage="Complete",
+            result=result,
+        )
+
+    except Exception as exc:
+        set_proteinarium_job(
+            job_id,
+            status="error",
+            progress=100,
+            stage="Error",
+            error=str(exc),
+        )
+
+
+@app.route("/run_proteinarium/start", methods=["POST"])
+def run_proteinarium_start():
+    data = request.get_json(silent=True) or {}
+    job_id = f"job_{int(time.time() * 1000)}"
+
+    proteinarium_jobs[job_id] = {
+        "status": "running",
+        "progress": 0,
+        "stage": "Queued",
     }
 
-    config_path = write_proteinarium_config(proteinarium_jobs[state.job_id])
-    log_path = os.path.join(intermediate_dir, "proteinarium.log")
-    logs = open(log_path, "w")
-    jar_path = os.path.join(PROTEINARIUM_COMMANDLINE_DIR, "Proteinarium.jar")
+    thread = threading.Thread(target=run_proteinarium_job, args=(job_id, data), daemon=True)
+    thread.start()
 
-    ensure_xvfb()
-    env = os.environ.copy()
-    env["DISPLAY"] = ":99"
+    return jsonify({"job_id": job_id})
 
-    p = subprocess.Popen(
-        ["java", "-jar", jar_path, f"config={config_path}"],
-        cwd=intermediate_dir,
-        stdin=subprocess.PIPE,
-        stdout=logs,
-        stderr=subprocess.STDOUT,
-        env=env,
-    )
 
-    time.sleep(2)
-
-    proteinarium_jobs[state.job_id]["process"] = p
-    dendro_png_path = wait_for_dendrogram_png(output_dir)
-    proteinarium_jobs[state.job_id]["dendrogram_png_path"] = dendro_png_path
-
-    return jsonify({"status": "success", "job_id": state.job_id, "dendrogram_image_url": f"/dendrogram_image?job_id={state.job_id}"})
+@app.route("/run_proteinarium/status/<job_id>", methods=["GET"])
+def run_proteinarium_status(job_id):
+    job = proteinarium_jobs.get(job_id)
+    if not job:
+        return jsonify({"error": "Unknown Proteinarium job."}), 404
+    return jsonify(job)
 
 
 @app.route("/dendrogram_image", methods=["GET"])

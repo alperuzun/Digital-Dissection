@@ -114,39 +114,111 @@ annotate_CARD_components <- function(CARD_obj, topK = 50) {
 }
 
 
+write_card_progress <- function(coords_path, progress, stage) {
+  progress_path <- file.path(dirname(coords_path), "r_progress.json")
+  jsonlite::write_json(
+    list(progress = progress, stage = stage),
+    progress_path,
+    auto_unbox = TRUE
+  )
+}
+
+
+summarize_card_results <- function(results, xy_df, topicTypes, topicPvalues, componentRankings, gene_export_path, coords_path, job_id) {
+  theta <- as.matrix(results)
+  barcodes <- rownames(results)
+  xy_df_results <- xy_df[barcodes, , drop = FALSE]
+
+  x <- as.numeric(xy_df_results[, "x"])
+  y <- as.numeric(xy_df_results[, "y"])
+
+  theta_path <- file.path(dirname(coords_path), "card_theta.csv")
+  spots_path <- file.path(dirname(coords_path), "card_spots.csv")
+
+  theta_df <- data.frame(barcode = barcodes, theta, check.names = FALSE)
+  write.csv(theta_df, theta_path, row.names = FALSE)
+
+  dominant_idx <- max.col(theta, ties.method = "first")
+  dominant_labels <- topicTypes[dominant_idx]
+
+  spots_df <- data.frame(
+    barcode = barcodes,
+    x = x,
+    y = y,
+    cluster = dominant_labels,
+    stringsAsFactors = FALSE
+  )
+  write.csv(spots_df, spots_path, row.names = FALSE)
+
+  topTopicsPerCluster <- list()
+  clusterAvgProportionsCARD <- list()
+  clusterSummary <- list()
+
+  for (label in unique(dominant_labels)) {
+    rows <- which(dominant_labels == label)
+    avg <- colMeans(theta[rows, , drop = FALSE])
+    ord <- order(avg, decreasing = TRUE)
+
+    topTopicsPerCluster[[label]] <- as.list(topicTypes[ord])
+    clusterAvgProportionsCARD[[label]] <- as.list(unname(avg[ord]))
+
+    label_components <- which(topicTypes == label)
+    pv <- topicPvalues[label_components]
+    pv <- pv[!is.na(pv)]
+    clusterSummary[[label]] <- list(
+      label = label,
+      spot_count = length(rows),
+      pvalue = if (length(pv) > 0) max(pv) else NA
+    )
+  }
+
+  list(
+    status = "success",
+    job_id = job_id,
+    spots = list(
+      barcode = as.list(spots_df$barcode),
+      x = as.list(spots_df$x),
+      y = as.list(spots_df$y),
+      cluster = as.list(spots_df$cluster)
+    ),
+    topicTypes = as.list(topicTypes),
+    topicPvalues = as.list(topicPvalues),
+    componentRankings = componentRankings,
+    clusterSummary = clusterSummary,
+    topTopicsPerCluster = topTopicsPerCluster,
+    clusterAvgProportionsCARD = clusterAvgProportionsCARD,
+    thetaPath = theta_path,
+    spotsPath = spots_path,
+    geneExpressionPath = gene_export_path
+  )
+}
+
+
 # CARD deconvolution
 #* @post /run_CARD
 #* @serializer unboxedJSON
 function(req, res) {
 
   body <- jsonlite::fromJSON(req$postBody, simplifyVector = TRUE)
-  h5Format <- body$format
   deconvolution_mode <- body$deconvolutionMode
 
   job_id <- body$job_id
   min_count_gene <- body$min_count_gene
   min_count_spot <- body$min_count_spot
-  max_spots <- body$max_spots
-  xy_barcodes <- body$read_barcodes
-  h5File <- body$h5_path
   mtxFile <- body$mtx_path
   genesFile <- body$genes_path
   barcodesFile <- body$barcodes_path
   coords_path <- body$coords_path
   topK <- body$topK
 
-  if (h5Format == "10x_h5") {
-    count_matrix <- Seurat::Read10X_h5(h5File)
-  } else if (h5Format == "mtx") {
-    count_matrix <- Seurat::ReadMtx(
-      mtx      = mtxFile,
-      features = genesFile,
-      cells    = barcodesFile
-    )
-  }
+  count_matrix <- Seurat::ReadMtx(
+    mtx      = mtxFile,
+    features = genesFile,
+    cells    = barcodesFile
+  )
+  write_card_progress(coords_path, 55, "Loaded filtered matrix")
 
   coords_df <- read.csv(coords_path, stringsAsFactors = FALSE)
-  count_matrix <- count_matrix[, intersect(colnames(count_matrix), xy_barcodes)]
 
   xy_df <- coords_df
   if (!"x" %in% names(xy_df)) {
@@ -178,36 +250,28 @@ function(req, res) {
     min_markers <- as.integer(body$min_markers %||% 20)
     markerReference_filtered <- markerReference[sapply(markerReference, length) >= min_markers]
 
+    write_card_progress(coords_path, 62, "Creating CARD object")
     CARD_obj <- CARD::createCARDfreeObject(
       markerList = markerReference_filtered,
       spatial_count = count_matrix,
       spatial_location = xy_df,
       minCountGene = min_count_gene,
       minCountSpot = min_count_spot)
+
+    write_card_progress(coords_path, 70, "Running CARD model")
     CARD_obj <- CARD_refFree(CARD_obj)
     results <- CARD_obj@Proportion_CARD
 
-    xy_df_results <- xy_df[rownames(results), , drop = FALSE]
-    xy_matrix <- as.matrix(xy_df_results)
-
-
-    # drops the index/row names
-    x <- as.numeric(xy_matrix[, "x"])
-    y <- as.numeric(xy_matrix[, "y"])
-    theta <- as.matrix(results)
-    barcodes <- rownames(results)
+    write_card_progress(coords_path, 82, "Annotating CARD components")
     annotations <- annotate_CARD_components(CARD_obj, topK = topK)
     topicTypes_annotated <- as.character(annotations$labels[colnames(results)])
-    topicTypes <- as.list(unname(topicTypes_annotated))
-    topicPvalues <- as.list(unname(annotations$pvalues[colnames(results)]))
+    topicPvalues <- unname(annotations$pvalues[colnames(results)])
     scores_mat <- annotations$score_matrix
 
-    # Export latent component genes to CSV
     geneByComponent <- CARD_obj@estimated_refMatrix
     gene_export_path <- file.path(dirname(coords_path), "latent_component_genes.csv")
     write.csv(geneByComponent, gene_export_path)
 
-    # For each latent component, build a list of all cell types ranked by similarity score
     pval_mat <- annotations$pval_matrix
     componentRankings <- lapply(colnames(results), function(comp) {
       score <- scores_mat[comp, ]
@@ -220,17 +284,16 @@ function(req, res) {
       )
     })
 
-    list(
-      status = "success",
-      job_id = body$job_id,
-      x = as.list(x),
-      y = as.list(y),
-      theta = theta,
-      barcodes = as.list(barcodes),
-      topicTypes = topicTypes,
+    write_card_progress(coords_path, 90, "Writing CARD summaries")
+    summarize_card_results(
+      results = results,
+      xy_df = xy_df,
+      topicTypes = topicTypes_annotated,
       topicPvalues = topicPvalues,
       componentRankings = componentRankings,
-      geneExpressionPath = gene_export_path
+      gene_export_path = gene_export_path,
+      coords_path = coords_path,
+      job_id = body$job_id
     )
 
   } else if (deconvolution_mode == "scRNAseqReference") {
@@ -250,6 +313,7 @@ function(req, res) {
     sc_count <- ref$sc_count
     sc_meta <- ref$sc_meta
 
+    write_card_progress(coords_path, 62, "Creating CARD object")
     CARD_obj <- CARD::createCARDObject(
       sc_count = sc_count,
       sc_meta = sc_meta,
@@ -262,30 +326,23 @@ function(req, res) {
       minCountSpot = min_count_spot
     )
 
+    write_card_progress(coords_path, 70, "Running CARD model")
     CARD_obj <- CARD::CARD_deconvolution(CARD_object = CARD_obj)
     results <- CARD_obj@Proportion_CARD
 
-    xy_df_results <- xy_df[rownames(results), , drop = FALSE]
-    xy_matrix <- as.matrix(xy_df_results)
+    topicTypes <- colnames(results)
+    topicPvalues <- rep(NA, length(topicTypes))
 
-    x <- as.numeric(xy_matrix[, "x"])
-    y <- as.numeric(xy_matrix[, "y"])
-
-    theta <- as.matrix(results)
-    barcodes <- rownames(results)
-    topicTypes <- as.list(colnames(results))
-
-    list(
-      status = "success",
-      job_id = body$job_id,
-      x = as.list(x),
-      y = as.list(y),
-      theta = theta,
-      barcodes = as.list(barcodes),
+    write_card_progress(coords_path, 90, "Writing CARD summaries")
+    summarize_card_results(
+      results = results,
+      xy_df = xy_df,
       topicTypes = topicTypes,
-      topicPvalues = as.list(rep(NA, length(topicTypes))),
+      topicPvalues = topicPvalues,
       componentRankings = list(),
-      geneExpressionPath = NULL
+      gene_export_path = NULL,
+      coords_path = coords_path,
+      job_id = body$job_id
     )
   }
 }

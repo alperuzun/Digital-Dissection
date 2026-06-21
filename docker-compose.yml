@@ -1,6 +1,6 @@
 services:
   r-api:
-    image: digital-dissection-r-api:cfg-12d25358
+    image: digital-dissection-r-api:cfg-db3ed359
     pull_policy: never
     build:
       context: .
@@ -13,7 +13,7 @@ services:
     - 8000:8000
     restart: unless-stopped
   python-api:
-    image: digital-dissection-python-api:cfg-12d25358
+    image: digital-dissection-python-api:cfg-db3ed359
     pull_policy: never
     build:
       context: .
@@ -36,9 +36,14 @@ services:
     - MARKER_LIST_PATH_GSEA_C8=/opt/markers/GSEAc8/GSEA_c8_markerList.RData
     - MARKER_LIST_PATH_GSEA_C8_LUNG=/opt/markers/GSEAc8/GSEA_c8_tissue_markerList_lung.RData
     - MARKER_LIST_PATH_GSEA_C8_LIVER=/opt/markers/GSEAc8/GSEA_c8_tissue_markerList_liver.RData
+    - PROTEINARIUM_COMMANDLINE_DIR=/opt/proteinarium
+    - PROTEINARIUM_BASH=/opt/proteinarium/proteinarium.sh
+    - DRUG_DATABASE_PATH=/opt/drugs/drug_database.json
     volumes:
     - ./data:/data
     - ./GeneMarkerData:/opt/markers:ro
+    - ./Proteinarium_commandline:/opt/proteinarium:ro
+    - ./bioPortal_drugDatabase:/opt/drugs:ro
     depends_on:
     - r-api
     ports:

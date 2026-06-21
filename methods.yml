@@ -2,7 +2,7 @@ schema_version: 1
 
 project:
   name: Digital Dissection
-  catalog_version: 0.2.0
+  catalog_version: 0.3.0
   estimate_units:
     image: gb
     build_cache: gb
@@ -17,7 +17,7 @@ aliases:
 
 base:
   label: Core web tool
-  description: Upload Visium data, render tissue/spots, apply QC, draw ROIs, and compute expression summaries.
+  description: Upload Visium or Visium HD data, render tissue/spots, apply QC, draw ROIs, and compute expression summaries and differential expression.
   image: 0.70
   build_cache: 2.0
   memory: 4
@@ -46,6 +46,7 @@ base:
       - scipy==1.14.1
       - requests==2.32.3
       - matplotlib==3.9.2
+      - pyarrow==18.1.0
     build_apt:
       - gcc
       - g++
@@ -121,7 +122,7 @@ methods:
   - id: cluster_seurat
     task: clustering
     label: Seurat sketch clustering
-    description: Runs the current Seurat sketch workflow with Louvain, Leiden, SLM, and Louvain multilevel options.
+    description: Seurat clustering with Louvain, Leiden, SLM, and Louvain multilevel options. Datasets larger than 50,000 spots (e.g. Visium HD) are clustered with sketch-based subsampling and projected back to all spots.
     code:
       python:
         - Python/methods/cluster_seurat.py
@@ -130,7 +131,9 @@ methods:
     routes:
       python:
         - method: POST
-          path: /run_cluster
+          path: /run_cluster/start
+        - method: GET
+          path: /run_cluster/status/<job_id>
       r:
         - method: POST
           path: /cluster
@@ -194,7 +197,7 @@ methods:
   - id: cluster_banksy
     task: clustering
     label: BANKSY spatial clustering
-    description: Runs BANKSY neighborhood-augmented spatial clustering for spatial domains and cell-typing comparisons.
+    description: BANKSY neighborhood-augmented spatial clustering over the full QC-filtered dataset to identify spatial domains, with per-gene filtering for large Visium HD datasets.
     code:
       python:
         - Python/methods/cluster_banksy.py
@@ -203,7 +206,9 @@ methods:
     routes:
       python:
         - method: POST
-          path: /run_cluster_banksy
+          path: /run_cluster_banksy/start
+        - method: GET
+          path: /run_cluster_banksy/status/<job_id>
       r:
         - method: POST
           path: /cluster_banksy
@@ -233,6 +238,7 @@ methods:
   - id: deconv_card
     task: deconvolution
     label: CARD deconvolution
+    description: CARD cell-type deconvolution using marker-reference or scRNA-seq reference modes
     requires:
       - cluster_seurat
     code:
@@ -245,9 +251,15 @@ methods:
         - method: POST
           path: /upload_reference
         - method: POST
-          path: /run_CARD
+          path: /run_CARD/start
+        - method: GET
+          path: /run_CARD/status/<job_id>
         - method: GET
           path: /download_latent_genes
+        - method: GET
+          path: /CARD_proportion/<job_id>
+        - method: GET
+          path: /export_CARD_results/<job_id>
         - method: POST
           path: /CODA_transform
         - method: POST
@@ -311,7 +323,7 @@ methods:
       deconvolution_options:
         - value: CARD
           label: CARD
-          route: /run_CARD
+          route: /run_CARD/start
           modes:
             - value: MarkerReference
               label: Marker Reference
@@ -349,6 +361,7 @@ methods:
   - id: ppi_proteinarium
     task: ppi
     label: Proteinarium PPI and drug repurposing
+    description: Builds protein–protein interaction networks from ROI genes with Proteinarium and matches hub genes to candidate repurposing drugs.
     code:
       python:
         - Python/methods/ppi_proteinarium.py
@@ -357,7 +370,9 @@ methods:
     routes:
       python:
         - method: POST
-          path: /run_proteinarium
+          path: /run_proteinarium/start
+        - method: GET
+          path: /run_proteinarium/status/<job_id>
         - method: GET
           path: /dendrogram_image
         - method: POST
@@ -403,6 +418,7 @@ methods:
   - id: chat
     task: chat
     label: AI chat exploration
+    description: Conversational AI exploration of your current ROI's top genes using an OpenAI or Anthropic model.
     code:
       python:
         - Python/methods/chat.py

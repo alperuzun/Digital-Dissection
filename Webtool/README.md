@@ -1,14 +1,12 @@
 # Digital Dissection: An interactive web tool for spatial transcriptomics analysis
 
-Digital Dissection is a browser tool for analyzing Visium spatial transcriptomics data. It provides a comprehensive analytical workflow covering data loading, QC, clustering, region-of-interest expression analysis, protein–protein interaction networks, drug repurposing discovery, cell-type deconvolution, and an optional AI chat interface for guided exploration.
+Digital Dissection is a browser tool for analyzing Visium spatial transcriptomics data. It supports both standard Visium and Visium HD datasets, and provides a comprehensive analytical workflow covering data loading, QC, clustering, region-of-interest expression analysis, protein–protein interaction networks, drug repurposing discovery, cell-type deconvolution, and an optional AI chat interface for guided exploration.
 
 ## Requirements
 
-Digital Dissection runs inside Docker. You will need [Docker Desktop](https://www.docker.com/products/docker-desktop/) and Python 3.9+ installed on your system before launching the tool.
+Digital Dissection runs inside Docker. You will need [Docker Desktop](https://www.docker.com/products/docker-desktop/) and Python 3.9+ installed on your system before launching the tool. On first launch, `start.sh` will install the wizard's two Python dependencies (PyYAML and Jinja2 from `wizard/requirements.txt`) into your user site-packages automatically.
 
-> **Note:** On first launch, `start.sh` will install the wizard's two Python dependencies (PyYAML and Jinja2 from `wizard/requirements.txt`) into your user site-packages automatically.
-
-The pipeline builder shows a live estimate of image size, build cache, RAM, and build time as you select methods. Before your first build, we recommend you open **Docker Desktop → Settings → Resources** and set **Memory** to the **Recommended Docker RAM** shown in the pipeline builder. To clear the build cache, run (note: this will clear all Docker build cache on your system, not just Digital Dissection's):
+The pipeline builder shows a live estimate of image size, build cache, RAM, and build time as you select methods. Before your first build, we recommend you open **Docker Desktop → Settings → Resources** and set **Memory** to the **Recommended Docker RAM** shown in the pipeline builder. Digital Dissection keeps large count matrices in sparse form so Visium HD datasets stay in memory, but Docker memory is still the main constraint. For Visium HD, set Docker memory to at least the pipeline builder’s recommended RAM (often 16 GB or higher). Insufficient memory can cause clustering or deconvolution to fail in the R container. To clear the build cache, run (note: this will clear all Docker build cache on your system, not just Digital Dissection's):
 
 ```bash
 docker builder prune -a
@@ -17,7 +15,7 @@ docker builder prune -a
 
 Optionally, if you would like to use the AI chat feature, you will need an OpenAI or Anthropic API key. After launching the tool, choose a provider on the **Chat Exploration** tab, paste the matching API key, and click **Save API Key**.
 
-The tool will launch without an API key, but the Chat Exploration feature won't be usable until a key is provided. The key is only stored in memory inside the running container for the current session. It does not persist across sessions, so you will need to re-enter it the every time you launch the tool.
+The tool will launch without an API key, but the Chat Exploration feature won't be usable until a key is provided. The key is only stored in memory inside the running container for the current session. It does not persist across sessions, so you will need to re-enter it every time you launch the tool.
 
 ## Launching the tool
 
@@ -48,15 +46,18 @@ To stop the session and clean up temporary data, click **Exit Tool** in the web 
 
 ## Data
 
-Digital Dissection takes standard 10X Visium outputs as input. Load your data on the default **Cluster Selection** tab in the following order:
+Digital Dissection takes standard 10X Visium and Visium HD outputs as input. Load your data on the default **Cluster Selection** tab in the following order:
 
 1. Histology image (High Resolution)
-2. Tissue Positions List CSV and scale factors JSON
+2. Tissue positions file (`.csv` or `.parquet`) and scale factors JSON
 3. Filtered Feature Barcode Matrix H5 file (if you only have the barcodes, features, and matrix files, use the **Create H5 File** helper at the top of the tab to build one)
 
 ![The Create H5 File helper builds an .h5 file from the barcodes, features, matrix files.](documentation_screenshots/H5FileCreation.png)
 
-The histology image, positions csv, and scale factors json files can be found in the `spatial` subfolder, and the H5 file can be found in top level of the Space Ranger folder provided by 10X Visium. Once all three are loaded, spots will appear overlaid on the tissue image. You can toggle the image or adjust spot opacity from this view.
+The histology image, tissue positions file (typically `tissue_positions_list.csv` for standard Visium or `tissue_positions.parquet` for Visium HD), and scale factors JSON can be found in the `spatial` subfolder. The H5 file is in the top level of the Space Ranger output folder. Once all three are loaded, spots will appear overlaid on the tissue image. You can toggle the image or adjust spot opacity from this view.
+
+> **Visium HD:** Space Ranger writes HD results as binned outputs at several resolutions (e.g. `binned_outputs/square_008um`, `binned_outputs/square_016um`). We recommend starting with coarser bins (8–16 µm) to keep computing times manageable.
+
 
 ![Uploading the three required Visium files.](documentation_screenshots/MainFileUploads.png)
 
@@ -81,10 +82,16 @@ Once the filter has been applied, the **QC Metrics Visualization** panel below l
 
 Clustering is configured just below the data loading panel on the **Cluster Selection** tab. The available methods depend on what you included at build time:
 
-- **Seurat sketch clustering**: choose between Louvain, Leiden, SLM, or Louvain Multilevel, set your resolution and sketch size, and run it.
-- **BANKSY spatial clustering**: neighborhood-augmented clustering for spatial domains.
+- **Seurat clustering**: Choose clustering method and resolution level. For datasets larger than 50,000 spots (typical of Visium HD), the tool automatically switches to sketch-based clustering. This involves subsampling a representative set of spots (Sketch Size (Spots)) and projecting the labels back onto every spot.
+- **BANKSY spatial clustering**: Choose clustering method and resolution, then tune the spatial parameters. BANKSY augments each spot's expression profile with a summary of its neighborhood (Spatial Neighbors (k_geom)), and Spatial Weight (lambda) controls how strongly that spatial context influences the result, where higher values correspond to stronger influence. BANKSY will perform clustering over the entire QC-filtered dataset.
 
-Clusters will color the tissue plot and produce a draggable legend.
+Gene filtering parameters are also available for both methods for computational efficiency on large HD datasets:
+
+- **Minimum Spots Per Gene** (default **50**): drop genes detected in fewer spots
+- **Minimum Counts Per Gene** (default **0**): drop genes below this total count across all spots
+- **HVGs** (default **2000**): number of highly variable genes used for clustering
+
+Clusters will color the tissue plot and produce a draggable legend. A UMAP of Seurat's clustering result is also available following completion.
 
 ![Cluster is colorcoded and produces a draggable legend.](documentation_screenshots/ClusteringResults.png)
 
@@ -149,17 +156,17 @@ Deconvolution estimates cell-type proportions per spot using [CARD](https://gith
 
 - **Annotation source:** Cell Marker 2.0, GSEA c8, Cell Taxonomy, or upload your own `.csv`, `.csv.gz`, or `.rds` marker reference
 - **Tissue type:** For example, lung, liver, breast, prostate, or bladder. Note: GSEA c8 currently supports Lung and Liver only; the other tissue options are hidden when GSEA c8 is selected.
-- **CARD parameters:** tune as needed
+- **CARD parameters:** Tune as needed. Cell types with fewer than 20 markers will be excluded from the analysis. Visium HD datasets may take significantly longer to process.
 
 For the scRNA-seq reference mode, you will need to configure:
 
 - **Reference data:** Upload a custom scRNA-seq reference as two files. A raw expression count matrix and a metadata table (.tsv, .csv, or .gz).
 - **Column names:** Specify the barcode, cell type, and sample column names from the metadata file before running deconvolution.
-- **CARD parameters:** Tune as needed. Large references may take significantly longer to process.
+- **CARD parameters:** Tune as needed. Large references and Visium HD datasets may take significantly longer to process.
 
-![Configuring CARD deconvolution reference marker mode.](Webtool/documentation_screenshots/Deconvolution.png)
+![Configuring CARD deconvolution reference marker mode.](documentation_screenshots/Deconvolution.png)
 
-![Configuring CARD deconvolution scRNAseq mode.](Webtool/documentation_screenshots/DeconSCRNA.png)
+![Configuring CARD deconvolution scRNAseq mode.](documentation_screenshots/DeconSCRNA.png)
 
 After deconvolution completes, each spot is labeled by the cell type with the highest composition as identified by CARD. For the reference marker results, smaller BH-adjusted hypergeometric p-values indicate stronger confidence of the latent factor corresponding to its assigned cell type. Note that multiple latent factors can correspond to the same cell type, which is then merged together and shown as a single entry in the table. The latent factor table shows the alternative cell type matches ranked for each latent component.
 

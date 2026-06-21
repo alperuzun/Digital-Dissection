@@ -4,9 +4,9 @@ import numpy as np
 from flask import jsonify, request
 
 from app_ctx import app
-from core_expression import compute_de, compute_de_between_two_groups, compute_expr_from_barcode_idxs, log1p_base
-from state import norm_barcode, state
+from core_expression import compute_de_between_two_groups, compute_expr_from_barcode_idxs, get_gene_counts, log1p_base, as_1d_array
 
+from state import norm_barcode, state
 
 @app.route("/barchart", methods=["POST"])
 def barchart():
@@ -123,7 +123,7 @@ def violinplot():
         gene_idx = state.gene_names.index(gene)
         gene_data = []
         for roi in barcode_idxs_per_roi:
-            counts = state.gene_matrix[gene_idx, np.array(roi)].astype(float)
+            counts = get_gene_counts(gene_idx, roi)
             libsize = state.libsize_per_barcode[np.array(roi)].astype(float)
             cp10k = np.where(libsize > 0, 10000 * counts / libsize, 0.0)
             gene_data.append(log1p_base(cp10k, log_base).tolist())
@@ -159,7 +159,7 @@ def gene_lookup():
         except ValueError:
             continue
 
-        raw_counts = state.gene_matrix[gene_idx, barcode_idxs].astype(float)
+        raw_counts = get_gene_counts(gene_idx, barcode_idxs)
         library_sizes = state.libsize_per_barcode[barcode_idxs].astype(float)
         cp10k = np.where(library_sizes > 0, 10000 * (raw_counts / library_sizes), 0.0)
         log_expr = log1p_base(cp10k, log_base).tolist()
@@ -214,6 +214,12 @@ def differential_expression():
         top_n_genes = 50
     top_n_genes = int(top_n_genes)
 
+    max_cells_per_group = int(data["max_cells_per_group"])
+    random_seed = int(data["random_seed"])
+
+    if max_cells_per_group < 1:
+        return jsonify({"error": "max_cells_per_group must be at least 1."}), 400
+
     group_a_columns = convert_barcodes_to_matrix_columns(group_a_barcodes)
     group_b_columns = convert_barcodes_to_matrix_columns(group_b_barcodes)
 
@@ -231,7 +237,15 @@ def differential_expression():
     if len(group_b_columns_without_overlap) == 0:
         return jsonify({"error": "Group B only contains spots that are already in Group A."}), 400
 
-    results = compute_de_between_two_groups(group_a_columns, group_b_columns_without_overlap, top_n_genes)
+    results, de_metadata = compute_de_between_two_groups(
+        group_a_columns,
+        group_b_columns_without_overlap,
+        top_n_genes,
+        max_cells_per_group=max_cells_per_group,
+        random_seed=random_seed,
+        return_metadata=True,
+    )
+    
     return jsonify(
         {
             "status": "ok",
@@ -239,6 +253,12 @@ def differential_expression():
             "group_b_label": group_b_label,
             "n_group_a": len(group_a_columns),
             "n_group_b": len(group_b_columns_without_overlap),
+            "n_group_a_tested": de_metadata["n_group_a_tested"],
+            "n_group_b_tested": de_metadata["n_group_b_tested"],
+            "n_genes_tested": de_metadata["n_genes_tested"],
+            "de_subsampled": de_metadata["de_subsampled"],
+            "max_cells_per_group": de_metadata["max_cells_per_group"],
+            "random_seed": de_metadata["random_seed"],
             "results": results,
         }
     )
@@ -277,7 +297,7 @@ def export_roi_expression():
         x = str(coordinate.get("x", ""))
         y = str(coordinate.get("y", ""))
         cluster = str(state.barcode_to_cluster.get(key, ""))
-        counts = submatrix[:, i].astype(int).tolist()
+        counts = as_1d_array(submatrix[:, i]).astype(int).tolist()
         row = [barcode, x, y, cluster] + [str(v) for v in counts]
         rows.append(",".join(row))
 

@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import os
+import threading
 import time
 
 import requests
+import numpy as np
 from flask import jsonify, request
 from scipy.io import mmwrite
 from scipy.sparse import csc_matrix
@@ -12,57 +14,76 @@ from app_ctx import app
 from config import R_URL, WEBTOOL_JOB_DIR
 from state import norm_barcode, state
 
+banksy_jobs = {}
 
-@app.route("/run_cluster_banksy", methods=["POST"])
-def cluster_banksy():
-    data = request.get_json(silent=True) or {}
-    algo = data.get("algo", "leiden")
-    lambda_value = data.get("lambda", 0.2)
-    k_geom = data.get("k_geom", 15)
-    resolution = data.get("resolution", 0.5)
-    k_neighbors = data.get("k_neighbors", 50)
-    use_agf = data.get("use_agf", False)
-    variable_genes = data.get("variable_genes", 2000)
-    seed = data.get("seed", 42)
 
-    state.job_id = f"job_{int(time.time())}"
-    job_dir = os.path.join(WEBTOOL_JOB_DIR, state.job_id)
-    cluster_job_dir = os.path.join(job_dir, "cluster_banksy")
-    os.makedirs(cluster_job_dir, exist_ok=True)
+def set_banksy_job(job_id, **updates):
+    job = banksy_jobs.setdefault(job_id, {})
+    job.update(updates)
 
-    coords_path = os.path.join(cluster_job_dir, "coords.csv")
-    state.coords_df[["barcode", "x", "y"]].to_csv(coords_path, index=False)
 
-    payload = {
-        "coords_path": coords_path,
-        "algo": algo,
-        "lambda": lambda_value,
-        "k_geom": k_geom,
-        "resolution": resolution,
-        "k_neighbors": k_neighbors,
-        "use_agf": use_agf,
-        "variable_genes": variable_genes,
-        "seed": seed,
-        "job_id": state.job_id,
-    }
+def run_banksy_job(job_id, data):
+    try:
+        set_banksy_job(job_id, status="running", progress=5, stage="Preparing input")
 
-    if state.h5_is_10x:
-        payload.update(
-            {
-                "format": "10x_h5",
-                "h5_path": state.h5_path,
-                "read_barcodes": state.barcode_list,
-            }
-        )
-    else:
+        algo = data.get("algo", "leiden")
+        lambda_value = data.get("lambda", 0.2)
+        k_geom = data.get("k_geom", 15)
+        resolution = data.get("resolution", 0.5)
+        k_neighbors = data.get("k_neighbors", 50)
+        use_agf = data.get("use_agf", False)
+        variable_genes = data.get("variable_genes", 2000)
+        seed = data.get("seed", 42)
+        min_spots_per_gene = int(data.get("banksy_min_spots_per_gene", 50))
+        min_counts_per_gene = int(data.get("banksy_min_counts_per_gene", 0))
+
+        state.job_id = job_id
+        job_dir = os.path.join(WEBTOOL_JOB_DIR, state.job_id)
+        cluster_job_dir = os.path.join(job_dir, "cluster_banksy")
+        os.makedirs(cluster_job_dir, exist_ok=True)
+
+        coords_path = os.path.join(cluster_job_dir, "coords.csv")
+        state.coords_df[["barcode", "x", "y"]].to_csv(coords_path, index=False)
+
+        payload = {
+            "coords_path": coords_path,
+            "algo": algo,
+            "lambda": lambda_value,
+            "k_geom": k_geom,
+            "resolution": resolution,
+            "k_neighbors": k_neighbors,
+            "use_agf": use_agf,
+            "variable_genes": variable_genes,
+            "seed": seed,
+            "job_id": state.job_id,
+        }
+
+        set_banksy_job(job_id, progress=15, stage="Filtering genes")
+
         sparse_mat = csc_matrix(state.gene_matrix)
         mtx_path = os.path.join(cluster_job_dir, "counts.mtx")
         genes_path = os.path.join(cluster_job_dir, "genes.tsv")
         barcodes_path = os.path.join(cluster_job_dir, "barcodes.tsv")
 
+        detected = np.asarray((sparse_mat > 0).sum(axis=1)).ravel()
+        total_counts = np.asarray(sparse_mat.sum(axis=1)).ravel()
+
+        gene_keep = np.where(
+            (detected >= min_spots_per_gene) &
+            (total_counts >= min_counts_per_gene)
+        )[0]
+
+        if gene_keep.size == 0:
+            raise ValueError("No genes passed the BANKSY gene filters.")
+
+        sparse_mat = sparse_mat[gene_keep, :]
+
+        set_banksy_job(job_id, progress=25, stage="Writing filtered matrix")
+
         mmwrite(mtx_path, sparse_mat)
         with open(genes_path, "w") as f:
-            for gene in state.gene_names:
+            for gene_idx in gene_keep:
+                gene = state.gene_names[gene_idx]
                 f.write(f"{gene}\t{gene}\n")
         with open(barcodes_path, "w") as f:
             for barcode in state.barcode_list:
@@ -77,23 +98,67 @@ def cluster_banksy():
             }
         )
 
-    try:
-        r = requests.post(f"{R_URL}/cluster_banksy", json=payload, timeout=1800)
-    except requests.exceptions.RequestException as exc:
-        return jsonify({"error": f"BANKSY R service failed before returning a response: {exc}"}), 502
+        set_banksy_job(job_id, progress=40, stage="Running BANKSY in R")
 
-    try:
-        response = r.json()
+        try:
+            r = requests.post(f"{R_URL}/cluster_banksy", json=payload, timeout=3600)
+        except requests.exceptions.RequestException as exc:
+            raise ValueError(f"BANKSY R service failed before returning a response: {exc}") from exc
+
+        try:
+            response = r.json()
+        except Exception as exc:
+            raise ValueError("BANKSY R service returned a non-JSON response.") from exc
+
+        if r.status_code != 200 or "error" in response:
+            raise ValueError(response.get("error", "BANKSY clustering failed"))
+
+        set_banksy_job(job_id, progress=90, stage="Finalizing results")
+
+        spots = response["spots"]
+        state.barcode_to_cluster = {
+            norm_barcode(barcode): str(cluster)
+            for barcode, cluster in zip(spots["barcode"], spots["cluster"])
+        }
+
+        set_banksy_job(
+            job_id,
+            status="complete",
+            progress=100,
+            stage="Complete",
+            result=response,
+        )
+
     except Exception as exc:
-        raise
+        set_banksy_job(
+            job_id,
+            status="error",
+            progress=100,
+            stage="Error",
+            error=str(exc),
+        )
 
-    if r.status_code != 200 or "error" in response:
-        return jsonify(response), r.status_code or 500
 
-    spots = response["spots"]
-    state.barcode_to_cluster = {
-        norm_barcode(barcode): str(cluster)
-        for barcode, cluster in zip(spots["barcode"], spots["cluster"])
+@app.route("/run_cluster_banksy/start", methods=["POST"])
+def cluster_banksy_start():
+    data = request.get_json(silent=True) or {}
+    job_id = f"job_{int(time.time())}"
+
+    banksy_jobs[job_id] = {
+        "status": "running",
+        "progress": 0,
+        "stage": "Queued",
     }
 
-    return jsonify(response)
+    thread = threading.Thread(target=run_banksy_job, args=(job_id, data), daemon=True)
+    thread.start()
+
+    return jsonify({"job_id": job_id})
+
+
+@app.route("/run_cluster_banksy/status/<job_id>", methods=["GET"])
+def cluster_banksy_status(job_id):
+    job = banksy_jobs.get(job_id)
+    if not job:
+        return jsonify({"error": "Unknown BANKSY clustering job."}), 404
+    return jsonify(job)

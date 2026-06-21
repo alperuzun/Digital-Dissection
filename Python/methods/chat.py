@@ -11,7 +11,7 @@ from flask import jsonify, request
 from openai import OpenAI
 
 from app_ctx import app
-from core_expression import compute_de, compute_expr_from_barcode_idxs
+from core_expression import compute_de,compute_expr_from_barcode_idxs
 from state import norm_barcode, state
 
 
@@ -39,7 +39,13 @@ OPENAI_MODELS = ["gpt-5.5", "gpt-5.4", "gpt-5.4-mini"]
 ANTHROPIC_MODELS = ["claude-opus-4-7", "claude-sonnet-4-6", "claude-haiku-4-5-20251001"]
 
 
-def build_chat_context(cell_ids: List[str], hide_labels: bool = False) -> Dict:
+def build_chat_context(
+    cell_ids: List[str],
+    hide_labels: bool = False,
+    *,
+    max_cells_per_group: int,
+    random_seed: int,
+) -> Dict:
     all_barcodes = state.barcode_list or []
     if not all_barcodes:
         return {"error": "No data loaded."}
@@ -84,12 +90,17 @@ def build_chat_context(cell_ids: List[str], hide_labels: bool = False) -> Dict:
     gene_diversity = None
     if state.gene_matrix is not None and barcode_idxs:
         gene_matrix = state.gene_matrix
-        genes_per_spot = (gene_matrix[:, barcode_idxs] > 0).sum(axis=0).astype(float)
+        genes_per_spot = np.asarray((gene_matrix[:, barcode_idxs] > 0).sum(axis=0)).ravel().astype(float)
         gene_diversity = {"mean_genes_per_spot": int(np.mean(genes_per_spot)), "median_genes_per_spot": int(np.median(genes_per_spot))}
 
     de_markers = []
     if n_selected < n_total:
-        de_markers = compute_de(barcode_idxs, top_n=20)
+        de_markers = compute_de(
+            barcode_idxs,
+            top_n=20,
+            max_cells_per_group=max_cells_per_group,
+            random_seed=random_seed,
+        )
 
     context = {
         "n_selected": n_selected,
@@ -187,17 +198,33 @@ def chat():
 
     user_message = data.get("message", "").strip()
     cell_ids = data.get("cell_ids", [])
+    explicit_selection = bool(data.get("explicit_selection", False))
     history = data.get("history", [])
     provider = data.get("provider", "openai")
     model = data.get("model", "gpt-5.5")
     hide_labels = data.get("hide_labels", False)
 
+    max_cells_per_group = int(data["max_cells_per_group"])
+    random_seed = int(data["random_seed"])
+
+    if max_cells_per_group < 1:
+        return jsonify({"error": "max_cells_per_group must be at least 1."}), 400
+
     if not user_message:
         return jsonify({"error": "Empty message."}), 400
 
-    context = build_chat_context(cell_ids, hide_labels)
+    if explicit_selection and not cell_ids:
+        return jsonify({"error": "Selected context has no spots."}), 400
+
+    context = build_chat_context(
+        cell_ids,
+        hide_labels,
+        max_cells_per_group=max_cells_per_group,
+        random_seed=random_seed,
+    )
+    
     if "error" in context:
-        return jsonify({"response": context["error"]})
+        return jsonify({"error": context["error"]}), 400
 
     messages = [{"role": "system", "content": CHAT_SYSTEM_PROMPT}, {"role": "system", "content": f"Spot context: {json.dumps(context, default=str)}"}]
 

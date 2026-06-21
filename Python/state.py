@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
 import pandas as pd
@@ -25,8 +25,8 @@ class DataState:
         self.barcode_list: List[str] = []
         self.barcode_list_original: List[str] = []
         self.barcode_to_idx: Dict[str, int] = {}
-        self.gene_matrix: Optional[np.ndarray] = None
-        self.gene_matrix_original: Optional[np.ndarray] = None
+        self.gene_matrix: Optional[Any] = None
+        self.gene_matrix_original: Optional[Any] = None
         self.libsize_per_barcode: Optional[np.ndarray] = None
         self.rois: List[Dict] = []
         self.h5_path: Optional[str] = None
@@ -35,7 +35,12 @@ class DataState:
         self.barcode_to_cluster: Dict[str, str] = {}
         self.job_id: Optional[str] = None
         self.custom_reference_path: Optional[str] = None
-
+        self.qc_total_counts_original = None
+        self.qc_features_per_barcode_original = None
+        self.qc_percent_mitochondrial_original = None
+        self.qc_total_counts = None
+        self.qc_features_per_barcode = None
+        self.qc_percent_mitochondrial = None
 
 state = DataState()
 
