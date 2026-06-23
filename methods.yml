@@ -91,6 +91,7 @@ base:
       - libxml2-dev
       - libhdf5-dev
       - zlib1g-dev
+      - libsodium-dev
     runtime_apt:
       - libcurl4
       - libssl3
@@ -98,6 +99,7 @@ base:
       - libhdf5-103
       - libhdf5-hl-100
       - zlib1g
+      - libsodium23
   compose:
     services:
       - python-api
@@ -157,7 +159,6 @@ methods:
         - libfribidi-dev
         - libharfbuzz-dev
         - libgsl-dev
-        - libsodium-dev
       apt_runtime_r:
         - python3
         - libpython3-dev
@@ -169,7 +170,6 @@ methods:
         - libfribidi0
         - libharfbuzz0b
         - libgsl27
-        - libsodium23
         - libgomp1
       r_python:
         - leidenalg
@@ -224,8 +224,12 @@ methods:
         - SingleCellExperiment
       apt_build_r:
         - libmagick++-dev
+        - libglpk-dev
+        - libgmp-dev
       apt_runtime_r:
         - libmagick++-6.q16-8
+        - libglpk40
+        - libgmp10
     ui:
       enabled_tabs:
         - tab1
