@@ -13,6 +13,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libfontconfig1 \
     libfreetype6 \
     shared-mime-info \
+    default-jre \
+    xvfb \
+    xauth \
     && rm -rf /var/lib/apt/lists/*
 
 RUN python -m venv /opt/venv
@@ -41,6 +44,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libfontconfig1 \
     libfreetype6 \
     shared-mime-info \
+    default-jre \
+    xvfb \
+    xauth \
     && rm -rf /var/lib/apt/lists/* \
     && mkdir -p /usr/share/applications /root/.local/share/applications \
     && printf '[Desktop Entry]\nType=Application\nName=NoOp\nExec=/bin/true %%f\nMimeType=image/png;\nNoDisplay=true\n' \

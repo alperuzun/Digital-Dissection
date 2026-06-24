@@ -15,6 +15,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libhdf5-dev \
     zlib1g-dev \
     libsodium-dev \
+    libmagick++-dev \
+    libglpk-dev \
+    libgmp-dev \
     libgdal-dev \
     libgeos-dev \
     libproj-dev \
@@ -47,7 +50,7 @@ BiocManager::install(version = "3.19", ask = FALSE, update = FALSE)
 
 options(repos = BiocManager::repositories(site_repository = cran))
 
-targets <- c("plumber", "jsonlite", "hdf5r", "Matrix", "remotes", "NMF", "Biobase", "SummarizedExperiment", "SingleCellExperiment"
+targets <- c("plumber", "jsonlite", "hdf5r", "Matrix", "remotes", "leidenAlg", "mclust", "magick", "NMF", "Banksy", "SummarizedExperiment", "SingleCellExperiment", "Biobase"
 )
 for (attempt in seq_len(4)) {
   missing <- setdiff(targets, rownames(installed.packages()))
@@ -63,10 +66,14 @@ stopifnot(requireNamespace("hdf5r", quietly = TRUE))
 stopifnot(requireNamespace("Matrix", quietly = TRUE))
 stopifnot(requireNamespace("remotes", quietly = TRUE))
 stopifnot(requireNamespace("BiocManager", quietly = TRUE))
+stopifnot(requireNamespace("leidenAlg", quietly = TRUE))
+stopifnot(requireNamespace("mclust", quietly = TRUE))
+stopifnot(requireNamespace("magick", quietly = TRUE))
 stopifnot(requireNamespace("NMF", quietly = TRUE))
-stopifnot(requireNamespace("Biobase", quietly = TRUE))
+stopifnot(requireNamespace("Banksy", quietly = TRUE))
 stopifnot(requireNamespace("SummarizedExperiment", quietly = TRUE))
 stopifnot(requireNamespace("SingleCellExperiment", quietly = TRUE))
+stopifnot(requireNamespace("Biobase", quietly = TRUE))
 
 
 remotes::install_github(
@@ -85,7 +92,7 @@ remotes::install_github(
 stopifnot(requireNamespace("MuSiC", quietly = TRUE))
 
 required <- c(
-  "plumber", "jsonlite", "hdf5r", "Matrix", "remotes", "BiocManager", "NMF", "Biobase", "SummarizedExperiment", "SingleCellExperiment", "CARD", "MuSiC"
+  "plumber", "jsonlite", "hdf5r", "Matrix", "remotes", "BiocManager", "leidenAlg", "mclust", "magick", "NMF", "Banksy", "SummarizedExperiment", "SingleCellExperiment", "Biobase", "CARD", "MuSiC"
 )
 for (pkg in required) {
   if (!requireNamespace(pkg, quietly = TRUE)) {
@@ -114,6 +121,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libhdf5-hl-100 \
     zlib1g \
     libsodium23 \
+    libmagick++-6.q16-8 \
+    libglpk40 \
+    libgmp10 \
     libgdal30 \
     libgeos-c1v5 \
     libproj22 \
