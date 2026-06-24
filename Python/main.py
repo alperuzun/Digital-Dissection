@@ -11,7 +11,7 @@ CORE_ROUTE_MODULES = [
 ]
 
 METHOD_ROUTE_MODULES = [
-    "methods.cluster_banksy",
+    "methods.deconv_card",
 ]
 
 

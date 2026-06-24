@@ -1,7 +1,17 @@
 # CARD deconvolution functions
 
-library(Seurat)
 library(CARD)
+library(Matrix)
+
+read_mtx <- function(mtx_path, features_path, cells_path) {
+  mat <- Matrix::readMM(mtx_path)
+  features <- read.delim(features_path, header = FALSE, stringsAsFactors = FALSE)
+  cells <- readLines(cells_path)
+  rownames(mat) <- make.unique(as.character(features[[ncol(features)]]))
+  colnames(mat) <- cells
+  as(mat, "CsparseMatrix")
+}
+
 
 load_scrnaseq_reference <- function(ref_dir, barcode_varname, ct_varname, sample_varname) {
   
@@ -15,6 +25,7 @@ load_scrnaseq_reference <- function(ref_dir, barcode_varname, ct_varname, sample
     sample_varname = sample_varname
   )
 
+
   if (file.exists(cache_path)) {
     cached <- readRDS(cache_path)
     if (identical(cached$key, cache_key)) {
@@ -24,10 +35,10 @@ load_scrnaseq_reference <- function(ref_dir, barcode_varname, ct_varname, sample
   }
 
   message("Reading scRNA-seq reference: ", ref_dir)
-  sc_count <- Seurat::ReadMtx(
-    mtx = file.path(ref_dir, "counts.mtx"),
-    features = file.path(ref_dir, "genes.tsv"),
-    cells = file.path(ref_dir, "barcodes.tsv")
+  sc_count <- read_mtx(
+      file.path(ref_dir, "counts.mtx"),
+      file.path(ref_dir, "genes.tsv"),
+      file.path(ref_dir, "barcodes.tsv")
   )
 
   sc_meta <- read.csv(file.path(ref_dir, "meta.csv"), stringsAsFactors = FALSE, check.names = FALSE)
@@ -211,11 +222,8 @@ function(req, res) {
   coords_path <- body$coords_path
   topK <- body$topK
 
-  count_matrix <- Seurat::ReadMtx(
-    mtx      = mtxFile,
-    features = genesFile,
-    cells    = barcodesFile
-  )
+  count_matrix <- read_mtx(mtxFile, genesFile, barcodesFile)
+
   write_card_progress(coords_path, 55, "Loaded filtered matrix")
 
   coords_df <- read.csv(coords_path, stringsAsFactors = FALSE)

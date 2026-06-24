@@ -1,6 +1,6 @@
 services:
   r-api:
-    image: digital-dissection-r-api:cfg-478fad3e
+    image: digital-dissection-r-api:cfg-7dd2135f
     pull_policy: never
     build:
       context: .
@@ -8,11 +8,12 @@ services:
     environment: []
     volumes:
     - ./data:/data
+    - ./GeneMarkerData:/opt/markers:ro
     ports:
     - 8000:8000
     restart: unless-stopped
   python-api:
-    image: digital-dissection-python-api:cfg-478fad3e
+    image: digital-dissection-python-api:cfg-7dd2135f
     pull_policy: never
     build:
       context: .
@@ -20,8 +21,24 @@ services:
     environment:
     - R_URL=http://r-api:8000
     - WEBTOOL_JOB_DIR=/data/jobs
+    - MARKER_LIST_PATH_CELLMARKER2=/opt/markers/CellMarker2.0/Cell_MarkerDB_markerList.RData
+    - MARKER_LIST_PATH_CELLMARKER2_LUNG=/opt/markers/CellMarker2.0/Cell_MarkerDB_markerList_lung.RData
+    - MARKER_LIST_PATH_CELLMARKER2_LIVER=/opt/markers/CellMarker2.0/Cell_MarkerDB_markerList_liver.RData
+    - MARKER_LIST_PATH_CELLMARKER2_BREAST=/opt/markers/CellMarker2.0/Cell_MarkerDB_markerList_breast.RData
+    - MARKER_LIST_PATH_CELLMARKER2_PROSTATE=/opt/markers/CellMarker2.0/Cell_MarkerDB_markerList_prostate.RData
+    - MARKER_LIST_PATH_CELLMARKER2_BLADDER=/opt/markers/CellMarker2.0/Cell_MarkerDB_markerList_bladder.RData
+    - MARKER_LIST_PATH_CELLTAXONOMY=/opt/markers/CellTaxonomy/CellTaxonomy_markerList.RData
+    - MARKER_LIST_PATH_CELLTAXONOMY_LUNG=/opt/markers/CellTaxonomy/CellTaxonomy_markerList_lung.RData
+    - MARKER_LIST_PATH_CELLTAXONOMY_LIVER=/opt/markers/CellTaxonomy/CellTaxonomy_markerList_liver.RData
+    - MARKER_LIST_PATH_CELLTAXONOMY_BREAST=/opt/markers/CellTaxonomy/CellTaxonomy_markerList_breast.RData
+    - MARKER_LIST_PATH_CELLTAXONOMY_PROSTATE=/opt/markers/CellTaxonomy/CellTaxonomy_markerList_prostate.RData
+    - MARKER_LIST_PATH_CELLTAXONOMY_BLADDER=/opt/markers/CellTaxonomy/CellTaxonomy_markerList_bladder.RData
+    - MARKER_LIST_PATH_GSEA_C8=/opt/markers/GSEAc8/GSEA_c8_markerList.RData
+    - MARKER_LIST_PATH_GSEA_C8_LUNG=/opt/markers/GSEAc8/GSEA_c8_tissue_markerList_lung.RData
+    - MARKER_LIST_PATH_GSEA_C8_LIVER=/opt/markers/GSEAc8/GSEA_c8_tissue_markerList_liver.RData
     volumes:
     - ./data:/data
+    - ./GeneMarkerData:/opt/markers:ro
     depends_on:
     - r-api
     ports:

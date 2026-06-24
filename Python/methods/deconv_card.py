@@ -547,6 +547,9 @@ def compute_cell_cluster_composition():
     data = request.get_json(silent=True) or {}
     job_id = data.get("job_id")
 
+    if not state.barcode_to_cluster:
+        return jsonify({"error": "Run a clustering method before computing per-cluster composition."}), 409
+
     if job_id:
         try:
             theta_dataframe, spots_df = load_card_theta_for_job(job_id)

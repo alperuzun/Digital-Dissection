@@ -243,8 +243,6 @@ methods:
     task: deconvolution
     label: CARD deconvolution
     description: CARD cell-type deconvolution using marker-reference or scRNA-seq reference modes
-    requires:
-      - cluster_seurat
     code:
       python:
         - Python/methods/deconv_card.py
@@ -280,6 +278,10 @@ methods:
         - scikit-bio==0.6.2
       r_cran:
         - NMF
+      r_bioc:
+        - Biobase
+        - SummarizedExperiment
+        - SingleCellExperiment
       r_github:
         - repo: YingMa0107/CARD
           ref: 2d64b91abb5cdd0c7f576b1c5d4727c84e7c93a0
@@ -292,11 +294,23 @@ methods:
         - libgeos-dev
         - libproj-dev
         - libudunits2-dev
+        - libfontconfig1-dev
+        - libfreetype6-dev
+        - libpng-dev
+        - libtiff5-dev
+        - libharfbuzz-dev
+        - libfribidi-dev
       apt_runtime_r:
         - libgdal30
         - libgeos-c1v5
         - libproj22
         - libudunits2-0
+        - libfontconfig1
+        - libfreetype6
+        - libpng16-16
+        - libtiff5
+        - libharfbuzz0b
+        - libfribidi0
     compose:
       environment:
         python-api:
