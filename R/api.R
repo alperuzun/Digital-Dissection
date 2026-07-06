@@ -17,5 +17,6 @@ add_method_routes <- function(method_file) {
   }
 }
 
+add_method_routes("cluster_seurat.R")
 add_method_routes("cluster_banksy.R")
 add_method_routes("deconv_card.R")

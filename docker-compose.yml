@@ -1,6 +1,6 @@
 services:
   r-api:
-    image: digital-dissection-r-api:cfg-494689d1
+    image: digital-dissection-r-api:cfg-db3ed359
     pull_policy: never
     build:
       context: .
@@ -13,7 +13,7 @@ services:
     - 8000:8000
     restart: unless-stopped
   python-api:
-    image: digital-dissection-python-api:cfg-494689d1
+    image: digital-dissection-python-api:cfg-db3ed359
     pull_policy: never
     build:
       context: .
@@ -21,21 +21,31 @@ services:
     environment:
     - R_URL=http://r-api:8000
     - WEBTOOL_JOB_DIR=/data/jobs
-    - MARKER_LIST_PATH_CELLMARKER2=/opt/markers/CellMarker2.0/Cell_MarkerDB_markerList.RData
-    - MARKER_LIST_PATH_CELLMARKER2_LUNG=/opt/markers/CellMarker2.0/Cell_MarkerDB_markerList_lung.RData
-    - MARKER_LIST_PATH_CELLMARKER2_LIVER=/opt/markers/CellMarker2.0/Cell_MarkerDB_markerList_liver.RData
-    - MARKER_LIST_PATH_CELLMARKER2_BREAST=/opt/markers/CellMarker2.0/Cell_MarkerDB_markerList_breast.RData
-    - MARKER_LIST_PATH_CELLMARKER2_PROSTATE=/opt/markers/CellMarker2.0/Cell_MarkerDB_markerList_prostate.RData
-    - MARKER_LIST_PATH_CELLMARKER2_BLADDER=/opt/markers/CellMarker2.0/Cell_MarkerDB_markerList_bladder.RData
-    - MARKER_LIST_PATH_CELLTAXONOMY=/opt/markers/CellTaxonomy/CellTaxonomy_markerList.RData
-    - MARKER_LIST_PATH_CELLTAXONOMY_LUNG=/opt/markers/CellTaxonomy/CellTaxonomy_markerList_lung.RData
-    - MARKER_LIST_PATH_CELLTAXONOMY_LIVER=/opt/markers/CellTaxonomy/CellTaxonomy_markerList_liver.RData
-    - MARKER_LIST_PATH_CELLTAXONOMY_BREAST=/opt/markers/CellTaxonomy/CellTaxonomy_markerList_breast.RData
-    - MARKER_LIST_PATH_CELLTAXONOMY_PROSTATE=/opt/markers/CellTaxonomy/CellTaxonomy_markerList_prostate.RData
-    - MARKER_LIST_PATH_CELLTAXONOMY_BLADDER=/opt/markers/CellTaxonomy/CellTaxonomy_markerList_bladder.RData
-    - MARKER_LIST_PATH_GSEA_C8=/opt/markers/GSEAc8/GSEA_c8_markerList.RData
-    - MARKER_LIST_PATH_GSEA_C8_LUNG=/opt/markers/GSEAc8/GSEA_c8_tissue_markerList_lung.RData
-    - MARKER_LIST_PATH_GSEA_C8_LIVER=/opt/markers/GSEAc8/GSEA_c8_tissue_markerList_liver.RData
+    - MARKER_LIST_PATH_CELLMARKER2_LUNG=/opt/markers/CellMarker2.0/Cell_MarkerDB_markerList_Lung.RData
+    - MARKER_LIST_PATH_CELLMARKER2_LIVER=/opt/markers/CellMarker2.0/Cell_MarkerDB_markerList_Liver.RData
+    - MARKER_LIST_PATH_CELLMARKER2_COLON=/opt/markers/CellMarker2.0/Cell_MarkerDB_markerList_Colon.RData
+    - MARKER_LIST_PATH_CELLMARKER2_BRAIN=/opt/markers/CellMarker2.0/Cell_MarkerDB_markerList_Brain.RData
+    - MARKER_LIST_PATH_CELLMARKER2_KIDNEY=/opt/markers/CellMarker2.0/Cell_MarkerDB_markerList_Kidney.RData
+    - MARKER_LIST_PATH_CELLMARKER2_STOMACH=/opt/markers/CellMarker2.0/Cell_MarkerDB_markerList_Stomach.RData
+    - MARKER_LIST_PATH_CELLTAXONOMY_LUNG=/opt/markers/CellTaxonomy/CellTaxonomy_markerList_Lung.RData
+    - MARKER_LIST_PATH_CELLTAXONOMY_LIVER=/opt/markers/CellTaxonomy/CellTaxonomy_markerList_Liver.RData
+    - MARKER_LIST_PATH_CELLTAXONOMY_COLON=/opt/markers/CellTaxonomy/CellTaxonomy_markerList_Colon.RData
+    - MARKER_LIST_PATH_CELLTAXONOMY_BRAIN=/opt/markers/CellTaxonomy/CellTaxonomy_markerList_Brain.RData
+    - MARKER_LIST_PATH_CELLTAXONOMY_KIDNEY=/opt/markers/CellTaxonomy/CellTaxonomy_markerList_Kidney.RData
+    - MARKER_LIST_PATH_CELLTAXONOMY_BREAST=/opt/markers/CellTaxonomy/CellTaxonomy_markerList_Breast.RData
+    - MARKER_LIST_PATH_GSEA_C8_LUNG=/opt/markers/GSEAc8/GSEA_c8_markerList_Lung.RData
+    - MARKER_LIST_PATH_GSEA_C8_LIVER=/opt/markers/GSEAc8/GSEA_c8_markerList_Liver.RData
+    - MARKER_LIST_PATH_GSEA_C8_COLON=/opt/markers/GSEAc8/GSEA_c8_markerList_Colon.RData
+    - MARKER_LIST_PATH_GSEA_C8_BRAIN=/opt/markers/GSEAc8/GSEA_c8_markerList_Brain.RData
+    - MARKER_LIST_PATH_GSEA_C8_KIDNEY=/opt/markers/GSEAc8/GSEA_c8_markerList_Kidney.RData
+    - MARKER_LIST_PATH_GSEA_C8_STOMACH=/opt/markers/GSEAc8/GSEA_c8_markerList_Stomach.RData
+    - MARKER_LIST_PATH_GSEA_C8_HEART=/opt/markers/GSEAc8/GSEA_c8_markerList_Heart.RData
+    - MARKER_LIST_PATH_GSEA_C8_PANCREAS=/opt/markers/GSEAc8/GSEA_c8_markerList_Pancreas.RData
+    - MARKER_LIST_PATH_GSEA_C8_OVARY=/opt/markers/GSEAc8/GSEA_c8_markerList_Ovary.RData
+    - MARKER_LIST_PATH_GSEA_C8_MUSCLE=/opt/markers/GSEAc8/GSEA_c8_markerList_Muscle.RData
+    - MARKER_LIST_PATH_GSEA_C8_EYE=/opt/markers/GSEAc8/GSEA_c8_markerList_Eye.RData
+    - MARKER_LIST_PATH_GSEA_C8_PLACENTA=/opt/markers/GSEAc8/GSEA_c8_markerList_Placenta.RData
+    - MARKER_LIST_PATH_GSEA_C8_ADRENAL=/opt/markers/GSEAc8/GSEA_c8_markerList_Adrenal.RData
     - PROTEINARIUM_COMMANDLINE_DIR=/opt/proteinarium
     - PROTEINARIUM_BASH=/opt/proteinarium/proteinarium.sh
     - DRUG_DATABASE_PATH=/opt/drugs/drug_database.json
