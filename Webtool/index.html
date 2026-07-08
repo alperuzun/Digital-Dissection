@@ -1113,6 +1113,7 @@
   window.seed = 42;
   window.spatial_aware_clustering = false;
   window.clusterSpots = null;
+  window.latestClusterSource = null;
   window.seuratClusterSpots = null;
   window.seuratUMAP = null;
   window.seuratUsedSketch = false;
@@ -1630,23 +1631,36 @@
         <!-- PPI analysis -->
         <div id="tab3" class="tab-page" data-stage="Stage III — Protein–Protein Interaction">
           <h2>PPI Analysis</h2>
+          <p class="hint" style="font-size: 0.7rem; line-height: 1.35; margin: 0 0 1rem; color: #555; max-width: 52rem;">
+            When ROIs are checked in ROI Analysis, Proteinarium uses only those spots.
+          </p>
 
-          <div style="position: relative; margin-bottom: 1rem;">
-            <button type="button" id="btnFilterOptions">Gene Filter options</button>
-            <div id="filterCheckboxDropdown" class="checkbox-dropdown" style="display: none;">
-              <label><input type="checkbox" id="filterMT" /> Filter Mitochondrial Genes (MT-)</label>
-              <label><input type="checkbox" id="filterRibosomal" /> Filter Ribosomal Genes (RPS/RPL)</label>
-              <label><input type="checkbox" id="filterLINC" /> Filter Long Intergenic Non-Coding RNA Genes (LINC)</label>
-              <label><input type="checkbox" id="filterLOC" /> Filter Placeholder (Uncharacterized) Genes (LOC)</label>
-              <label><input type="checkbox" id="filterORF" /> Filter Open Reading Frame Genes (ORF)</label>
-              <label><input type="checkbox" id="filtermiRNA" /> Filter MicroRNA Genes (miRNA)</label>
+          <div style="display: flex; flex-direction: row; gap: 10px; align-items: flex-end; margin-bottom: 1rem;">
+            
+            <div style="display: flex; flex-direction: column; gap: 4px;">
+              <label for="cmbProteinariumClusterSource" style="font-size: 0.75rem;">Cluster source</label>
+              <select id="cmbProteinariumClusterSource" style="width: 150px;" disabled>
+                <option value="">Run clustering first</option>
+              </select>
+            </div>
+            
+            <div style="position: relative;">
+              <button type="button" id="btnFilterOptions">Gene Filter options</button>
+              <div id="filterCheckboxDropdown" class="checkbox-dropdown" style="display: none;">
+                <label><input type="checkbox" id="filterMT" /> Filter Mitochondrial Genes (MT-)</label>
+                <label><input type="checkbox" id="filterRibosomal" /> Filter Ribosomal Genes (RPS/RPL)</label>
+                <label><input type="checkbox" id="filterLINC" /> Filter Long Intergenic Non-Coding RNA Genes (LINC)</label>
+                <label><input type="checkbox" id="filterLOC" /> Filter Placeholder (Uncharacterized) Genes (LOC)</label>
+                <label><input type="checkbox" id="filterORF" /> Filter Open Reading Frame Genes (ORF)</label>
+                <label><input type="checkbox" id="filtermiRNA" /> Filter MicroRNA Genes (miRNA)</label>
+              </div>
             </div>
           </div>
-          
+
           <div style="display: flex; flex-direction: row; gap: 10px; align-items: flex-end;">
             <div style="display: flex; flex-direction: column; gap: 4px;">
                 <label for="topGenesProteinarium" style="font-size: 0.75rem;">Top Genes for Proteinarium</label>
-                <input type="number" id="topGenesProteinarium" value="100" style="width: 200px;"/>
+                <input type="number" id="topGenesProteinarium" value="100" style="width: 150px;"/>
             </div>
             <button type="button" id="btnRunProteinarium">Run Proteinarium</button>
             <button type="button" id="btnShowDendrogram">Display Dendrogram</button>
@@ -3828,10 +3842,13 @@
       document.getElementById("statusH5").textContent = "";
       window.clusterSpots = null;
       window.seuratClusterSpots = null;
+      window.banksyClusterSpots = null;
+      window.latestClusterSource = null;
       window.barcodeToSpotMap = null;
       window.spotCache = null;
       window.tissueSpotFitRange = null;
       updateGraphGroupDropdown();
+      updateProteinariumClusterSourceDropdown();
       clearQCMetricOverlay();
       refreshTissueSpotOverlay();
       updateFileUploadButtons();
@@ -3881,10 +3898,13 @@
         window.h5Uploaded = false;
         window.clusterSpots = null;
         window.seuratClusterSpots = null;
+        window.banksyClusterSpots = null;
+        window.latestClusterSource = null;
         window.barcodeToSpotMap = null;
         window.spotCache = null;
         window.tissueSpotFitRange = null;
         updateGraphGroupDropdown();
+        updateProteinariumClusterSourceDropdown();
         clearQCMetricOverlay();
         refreshTissueSpotOverlay();
         statusEl.textContent = "Upload successful";
@@ -5610,6 +5630,7 @@
           y: spot.y.slice(),
           cluster: spot.cluster.slice()
         };
+        window.latestClusterSource = "seurat";
         window.barcodeToSpotMap = null;
         window.topicTypes = null;
         window.selectedClusterId = null;
@@ -5618,6 +5639,7 @@
         window.seuratUsedSketch = data.used_sketch || false;
         refreshTissueSpotOverlay();
         updateDEClusterDropdowns();
+        updateProteinariumClusterSourceDropdown();
         updateGraphGroupDropdown();
         finishTiming("ok", {n_spots: spot.barcode.length});
       })
@@ -5640,6 +5662,7 @@
       window.spotColorMode = 'Discrete';
       refreshTissueSpotOverlay();
       updateDEClusterDropdowns();
+      updateProteinariumClusterSourceDropdown();
       updateGraphGroupDropdown();
     });
 
@@ -5706,12 +5729,14 @@
           y: spot.y.slice(),
           cluster: spot.cluster.slice()
         };
+        window.latestClusterSource = "banksy";
         window.barcodeToSpotMap = null;
         window.topicTypes = null;
         window.selectedClusterId = null;
         window.spotColorMode = 'Discrete';
         refreshTissueSpotOverlay();
         updateDEClusterDropdowns();
+        updateProteinariumClusterSourceDropdown();
         updateGraphGroupDropdown();
         finishTiming("ok", {n_spots: spot.barcode.length});
       })
@@ -5734,6 +5759,7 @@
       window.spotColorMode = 'Discrete';
       refreshTissueSpotOverlay();
       updateDEClusterDropdowns();
+      updateProteinariumClusterSourceDropdown();
       updateGraphGroupDropdown();
     });
 
@@ -5755,22 +5781,74 @@
         event.stopPropagation();
     });
 
+    // Update Cluster Source Dropdown
+    function updateProteinariumClusterSourceDropdown() {
+      var select = document.getElementById("cmbProteinariumClusterSource");
+      if (!select) return;
+
+      var sources = [];
+      if (window.seuratClusterSpots && window.seuratClusterSpots.barcode && window.seuratClusterSpots.barcode.length) {
+        sources.push({ value: "seurat", label: "Seurat" });
+      }
+      if (window.banksyClusterSpots && window.banksyClusterSpots.barcode && window.banksyClusterSpots.barcode.length) {
+        sources.push({ value: "banksy", label: "BANKSY" });
+      }
+
+      if (!sources.length) {
+        select.disabled = true;
+        select.innerHTML = '<option value="">Run clustering first</option>';
+        return;
+      }
+
+      select.innerHTML = "";
+      sources.forEach(function(src) {
+        var opt = document.createElement("option");
+        opt.value = src.value;
+        opt.textContent = src.label;
+        select.appendChild(opt);
+      });
+
+      select.disabled = false;
+      select.value = inferClusterSourceFromActiveSpots();
+    }
+
+    function getClusterSpotsBySource(source) {
+      if (source === "seurat") return window.seuratClusterSpots;
+      if (source === "banksy") return window.banksyClusterSpots;
+      return null;
+    }
+
+    function inferClusterSourceFromActiveSpots() {
+      if (window.clusterSpots === window.seuratClusterSpots) return "seurat";
+      if (window.clusterSpots === window.banksyClusterSpots) return "banksy";
+      if (window.latestClusterSource) return window.latestClusterSource;
+      if (window.seuratClusterSpots) return "seurat";
+      if (window.banksyClusterSpots) return "banksy";
+      return "";
+    }
+
     
     // Run Proteinarium
     document.getElementById('btnRunProteinarium').addEventListener('click', async function() {
       var btn = this;
 
-      if (!window.clusterSpots && !window.seuratClusterSpots && !window.banksyClusterSpots) {
+      var clusterSource = document.getElementById("cmbProteinariumClusterSource").value;
+      var spots = getClusterSpotsBySource(clusterSource);
+
+      if (!spots) {
         alert("Run clustering first.");
         return;
       }
-      
-      var barcodes = window.roiList.flatMap(function(roi) {
-          return getBarcodesFromROI(roi);
-      })
 
+      var barcodeToCluster = {};
+      for (var i = 0; i < spots.barcode.length; i++) {
+          barcodeToCluster[String(spots.barcode[i])] = String(spots.cluster[i]);
+      }
+
+      var barcodes = getVisibleRoiGroups().flatMap(function(group) {
+        return group.barcodes;
+      });
       var useAllClusteredSpots = !barcodes.length;
-
 
       var top_n = parseInt(document.getElementById("topGenesProteinarium").value, 10);
 
@@ -5822,6 +5900,8 @@
           barcodes: useAllClusteredSpots ? [] : barcodes,
           top_n: top_n,
           filteredGenesProteinarium: filteredGenesProteinarium,
+          cluster_source: clusterSource,
+          barcode_to_cluster: barcodeToCluster,
           maxVerticesToRender: 50,
           metaClusterThreshold: 0.8,
           bootstrappingRounds: 0,

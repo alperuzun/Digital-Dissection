@@ -32,7 +32,8 @@ def ensure_xvfb():
     time.sleep(0.5)
 
 
-def extract_top_genes(barcodes, top_n, output_file, filteredGenes):
+def extract_top_genes(barcodes, top_n, output_file, filteredGenes, barcode_to_cluster=None):
+    cluster_map = barcode_to_cluster if barcode_to_cluster is not None else state.barcode_to_cluster
     clusters_to_idxs = defaultdict(list)
 
     if barcodes:
@@ -40,15 +41,15 @@ def extract_top_genes(barcodes, top_n, output_file, filteredGenes):
     else:
         source_barcodes = [
             barcode for barcode in state.barcode_list
-            if norm_barcode(barcode) in state.barcode_to_cluster
+            if norm_barcode(barcode) in cluster_map
         ]
 
     for bc in source_barcodes:
         key = norm_barcode(bc)
-        if key not in state.barcode_to_cluster:
+        if key not in cluster_map:
             continue
         if key in state.barcode_to_idx:
-            cluster = state.barcode_to_cluster[key]
+            cluster = cluster_map[key]
             clusters_to_idxs[cluster].append(state.barcode_to_idx[key])
 
     with open(output_file, "w") as out:
@@ -117,8 +118,16 @@ def run_proteinarium_job(job_id, data):
         max_path_length = data.get("maxPathLength", 3)
         repulsion_constant = data.get("repulsionConstant", 1.2)
         project_name = data.get("projectName", "project")
+        raw_cluster_map = data.get("barcode_to_cluster")
 
-        if not state.barcode_to_cluster:
+        if raw_cluster_map:
+            barcode_to_cluster = {
+                norm_barcode(bc): str(cluster)
+                for bc, cluster in raw_cluster_map.items()
+            }
+        elif state.barcode_to_cluster:
+            barcode_to_cluster = state.barcode_to_cluster
+        else:
             raise ValueError("Run clustering first.")
 
         state.job_id = job_id
@@ -133,7 +142,7 @@ def run_proteinarium_job(job_id, data):
         set_proteinarium_job(job_id, progress=15, stage="Extracting top genes")
 
         group1_path = os.path.join(intermediate_dir, "group1_genes.txt")
-        extract_top_genes(barcodes, top_n, group1_path, filteredGenesProteinarium)
+        extract_top_genes(barcodes, top_n, group1_path, filteredGenesProteinarium, barcode_to_cluster=barcode_to_cluster)
 
         set_proteinarium_job(
             job_id,

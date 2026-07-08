@@ -399,6 +399,12 @@ methods:
       python:
         - method: POST
           path: /run_proteinarium/start
+          request_body:
+            cluster_source: '"seurat" or "banksy"; which clustering result to use'
+            barcode_to_cluster: 'barcode-to-cluster map from the selected source'
+            barcodes: 'ROI barcodes to restrict analysis; empty uses all clustered spots'
+            top_n: 'number of top genes per cluster'
+            filteredGenesProteinarium: 'gene prefix filters to exclude'
         - method: GET
           path: /run_proteinarium/status/<job_id>
         - method: GET
