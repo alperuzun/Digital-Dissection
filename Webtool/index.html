@@ -1088,8 +1088,22 @@
 <script>
   window.ddConfig = null;
   // PPI network state variables
-  window.currentJobID = null;
-  window.clusterGraphData = [];
+  window.proteinariumBySource = {
+    seurat: {
+      jobId: null,
+      dendrogramUrl: null,
+      clusterGraphData: [],
+      popUpWindow: null,
+      runMeta: null
+    },
+    banksy: {
+      jobId: null,
+      dendrogramUrl: null,
+      clusterGraphData: [],
+      popUpWindow: null,
+      runMeta: null
+    }
+  };
   window.clusterGraphMode = '2D';
   window.comparisonColorMode = false;
   // Tabs state variables
@@ -1130,9 +1144,6 @@
   window.banksyMinSpotsPerGene = 50;
   window.banksyMinCountsPerGene = 0;
   window.banksyHVGs = 2000;
-  // Dendrogram
-  window.popupwindow = null;
-  window.dendrogramurl = null;
   // Deconvolution (CARD): topic lists per cluster
   window.topTopicsPerCluster = null;
   window.topTopicCountsPerCluster = null;
@@ -1414,8 +1425,8 @@
             </div>
 
             <div class="cluster-actions">
-              <button type="button" id="btnRunCluster" class="load-data-btn">Run Clustering</button>
-              <button type="button" id="btnDisplayClusters" class="load-data-btn">Display Clusters</button>
+              <button type="button" id="btnRunCluster" class="load-data-btn">Run Seurat Clustering</button>
+              <button type="button" id="btnDisplayClusters" class="load-data-btn">Display Seurat Clusters</button>
               <button type="button" id="btnDisplaySeuratUMAP" class="load-data-btn">Display UMAP</button>
               <button type="button" id="btnExportTissuePlot" class="load-data-btn">Export Tissue/Spots Image</button>
             </div>
@@ -1475,6 +1486,7 @@
             <div class="cluster-actions">
               <button type="button" id="btnRunBanksyCluster" class="load-data-btn">Run BANKSY Clustering</button>
               <button type="button" id="btnDisplayBanksyClusters" class="load-data-btn">Display BANKSY Clusters</button>
+              <button type="button" id="btnExportBanksyTissuePlot" class="load-data-btn">Export Tissue/Spots Image</button>
             </div>
           </div>
 
@@ -1639,8 +1651,11 @@
             
             <div style="display: flex; flex-direction: column; gap: 4px;">
               <label for="cmbProteinariumClusterSource" style="font-size: 0.75rem;">Cluster source</label>
+              <p id="hintProteinariumSource" class="hint" style="font-size: 0.7rem; color: #555; margin: 0; line-height: 1.2;">
+                Run clustering first.
+              </p>
               <select id="cmbProteinariumClusterSource" style="width: 150px;" disabled>
-                <option value="">Run clustering first</option>
+                <option value=""></option>
               </select>
             </div>
             
@@ -3103,22 +3118,24 @@
         ctx.stroke();
       }
 
-      var p0 = dataToPixel(window.polygonPoints[0].x, window.polygonPoints[0].y);
-      ctx.beginPath();
-      ctx.moveTo(p0.x, p0.y);
+      if (window.polygonPoints.length > 0) {
+        var p0 = dataToPixel(window.polygonPoints[0].x, window.polygonPoints[0].y);
+        ctx.beginPath();
+        ctx.moveTo(p0.x, p0.y);
 
-      for (var i = 1; i < window.polygonPoints.length; i++) {
-        var p = dataToPixel(window.polygonPoints[i].x, window.polygonPoints[i].y);
-        ctx.lineTo(p.x, p.y);
-      }
-      if (closed) {
-        ctx.closePath();
-      }
+        for (var i = 1; i < window.polygonPoints.length; i++) {
+          var p = dataToPixel(window.polygonPoints[i].x, window.polygonPoints[i].y);
+          ctx.lineTo(p.x, p.y);
+        }
+        if (closed) {
+          ctx.closePath();
+        }
 
-      ctx.setLineDash([6, 3]);
-      ctx.strokeStyle = "#000000";
-      ctx.lineWidth = 1;
-      ctx.stroke();
+        ctx.setLineDash([6, 3]);
+        ctx.strokeStyle = "#000000";
+          ctx.lineWidth = 1;
+          ctx.stroke();
+        }
       }
 
     // Fetch current state and spots from Python API then redraw tissue & spots
@@ -3382,7 +3399,8 @@
 
     // Helper function to get the color by group
     function getColorByCluster(node, clusterId) {
-        var comparison = window.clusterGraphData && window.clusterGraphData.length == 2 && window.comparisonColorMode;
+        var ppi = getProteinariumState();
+        var comparison = ppi.clusterGraphData && ppi.clusterGraphData.length == 2 && window.comparisonColorMode;
         var fill;
         var border;
 
@@ -3392,7 +3410,7 @@
             return {fill: fill, border: border};
         }
 
-        var secondCluster = window.clusterGraphData.find(function(c) { return c.clusterId !== clusterId; });
+        var secondCluster = ppi.clusterGraphData.find(function(c) { return c.clusterId !== clusterId; });
         var secondIds = new Set();
         if (secondCluster && secondCluster.graphData && secondCluster.graphData.nodes) {
           secondCluster.graphData.nodes.forEach(function(n) {secondIds.add(String(n.id));});
@@ -3412,6 +3430,60 @@
         return {fill: fill, border: border};
     }
 
+    // Helper for getting the current proteinarium source
+    function getActiveProteinariumSource() {
+      return document.getElementById("cmbProteinariumClusterSource").value;
+    }
+
+    function getProteinariumState(source) {
+      source = source || getActiveProteinariumSource();
+      if (!window.proteinariumBySource[source]) {
+        window.proteinariumBySource[source] = {
+          jobId: null,
+          dendrogramUrl: null,
+          clusterGraphData: [],
+          popUpWindow: null,
+          runMeta: null
+        };
+      }
+      return window.proteinariumBySource[source];
+    }
+
+    function clearProteinariumCache(source) {
+      var ppi = window.proteinariumBySource[source];
+      if (!ppi) return;
+      if (ppi.popUpWindow && !ppi.popUpWindow.closed) {
+        ppi.popUpWindow.close();
+      }
+      ppi.jobId = null;
+      ppi.dendrogramUrl = null;
+      ppi.runMeta = null;
+      ppi.clusterGraphData = [];
+      ppi.popUpWindow = null;
+      if (getActiveProteinariumSource() === source) {
+        updateProteinariumSourceHint();
+      }
+    }
+
+    function updateProteinariumSourceHint() {
+      var el = document.getElementById("hintProteinariumSource");
+      if (!el) return;
+
+      var source = getActiveProteinariumSource();
+      if (!source) {
+        el.textContent = "Run clustering first.";
+        return;
+      }
+
+      var ppi = getProteinariumState(source);
+      if (!ppi.jobId || !ppi.runMeta) {
+        el.textContent = "No Proteinarium run yet.";
+        return;
+      }
+
+      var label = source === "banksy" ? "BANKSY" : "Seurat";
+      el.textContent = label + " · " + ppi.runMeta.nClusters + " clusters · Top " + ppi.runMeta.topN + " genes per cluster";
+    }
 
     // Render Interactive Graph (2D/3D)
     function renderInteractiveGraph(container, graphData, mode, clusterId) {
@@ -3554,8 +3626,9 @@
       var finishTiming = startRuntimeTimer("hub_genes", {cluster_id: clusterId, top_n: top_n});
 
       try {
+      var ppi = getProteinariumState();
       const response = await fetch(
-          `${PYTHON_API}/hub_genes?job_id=${encodeURIComponent(window.currentJobID)}&cluster_id=${encodeURIComponent(clusterId)}&top_n=${encodeURIComponent(top_n)}`
+          `${PYTHON_API}/hub_genes?job_id=${encodeURIComponent(ppi.jobId)}&cluster_id=${encodeURIComponent(clusterId)}&top_n=${encodeURIComponent(top_n)}`
       );
       const hubGenes = await response.json();
       if (!response.ok) {
@@ -4198,6 +4271,7 @@
         appendROIPreviewCard(roi, url);
       });
 
+      window.polygonPoints = [];
       drawFreeHandSelection();
       updateFloatingROIList();
       updateChatContextStatus();
@@ -5630,6 +5704,7 @@
           y: spot.y.slice(),
           cluster: spot.cluster.slice()
         };
+        clearProteinariumCache("seurat");
         window.latestClusterSource = "seurat";
         window.barcodeToSpotMap = null;
         window.topicTypes = null;
@@ -5729,6 +5804,7 @@
           y: spot.y.slice(),
           cluster: spot.cluster.slice()
         };
+        clearProteinariumCache("banksy");
         window.latestClusterSource = "banksy";
         window.barcodeToSpotMap = null;
         window.topicTypes = null;
@@ -5796,7 +5872,8 @@
 
       if (!sources.length) {
         select.disabled = true;
-        select.innerHTML = '<option value="">Run clustering first</option>';
+        select.innerHTML = '<option value=""></option>';
+        updateProteinariumSourceHint();
         return;
       }
 
@@ -5809,7 +5886,10 @@
       });
 
       select.disabled = false;
-      select.value = inferClusterSourceFromActiveSpots();
+      var previous = select.value;
+      var inferred = inferClusterSourceFromActiveSpots();
+      select.value = (previous && sources.some(function(s) { return s.value === previous; })) ? previous : inferred;
+      updateProteinariumSourceHint();
     }
 
     function getClusterSpotsBySource(source) {
@@ -5827,12 +5907,14 @@
       return "";
     }
 
-    
+    document.getElementById("cmbProteinariumClusterSource").addEventListener("change", updateProteinariumSourceHint);
+
     // Run Proteinarium
     document.getElementById('btnRunProteinarium').addEventListener('click', async function() {
       var btn = this;
 
       var clusterSource = document.getElementById("cmbProteinariumClusterSource").value;
+      var ppi = getProteinariumState(clusterSource);
       var spots = getClusterSpotsBySource(clusterSource);
 
       if (!spots) {
@@ -5861,13 +5943,14 @@
       if (document.getElementById('filterORF').checked) filteredGenesProteinarium.push('ORF');
       if (document.getElementById('filtermiRNA').checked) filteredGenesProteinarium.push('MIR');
 
+      ppi.clusterGraphData = [];
+
       var popupWin;
       // Open popup on click so the browser does not block it
-      if (window.popUpWindow && !window.popUpWindow.closed) {
-          popupWin = window.popUpWindow;
+      if (ppi.popUpWindow && !ppi.popUpWindow.closed) {
+          popupWin = ppi.popUpWindow;
       } else {
           popupWin = window.open("", "_blank", "width=880,height=620,left=100,top=80,scrollbars=yes,resizable=yes");
-          window.popUpWindow = popupWin
       }
 
       if (!popupWin) { alert("Allow pop-ups for this page."); return; }
@@ -5882,7 +5965,7 @@
           popupDoc.write(popupParts.join(""));
           popupDoc.close();
       }
-      window.popUpWindow = popupWin
+      ppi.popUpWindow = popupWin
 
       btn.textContent = "Running Proteinarium";
       btn.disabled = true;
@@ -5890,7 +5973,8 @@
       var finishTiming = startRuntimeTimer("proteinarium_dendrogram", {
         top_n: top_n,
         n_barcodes: barcodes.length,
-        filtered_gene_prefixes: filteredGenesProteinarium
+        filtered_gene_prefixes: filteredGenesProteinarium,
+        cluster_source: clusterSource
       });
 
       fetch(PYTHON_API + "/run_proteinarium/start", {
@@ -5943,10 +6027,15 @@
       })
       .then(function(data) {
           if (data.status == "success" && data.dendrogram_image_url) {
-              window.currentJobID = data.job_id;
-              window.dendrogramUrl = PYTHON_API + data.dendrogram_image_url;
-              window.popUpWindow = showDendrogramImage(window.dendrogramUrl + "&_=" + Date.now(), popupWin);
-              finishTiming("ok", {job_id: data.job_id});
+              ppi.jobId = data.job_id;
+              ppi.dendrogramUrl = PYTHON_API + data.dendrogram_image_url;
+              ppi.runMeta = {
+                nClusters: new Set(spots.cluster.map(String)).size,
+                topN: top_n
+              };
+              ppi.popUpWindow = showDendrogramImage(ppi.dendrogramUrl + "&_=" + Date.now(), popupWin);
+              updateProteinariumSourceHint();
+              finishTiming("ok", {job_id: data.job_id, cluster_source: clusterSource});
           } else {
               finishTiming("error", {error: "Proteinarium did not return an image."});
               alert("Proteinarium did not return an image.");
@@ -5968,22 +6057,24 @@
 
       // Display Dendrogram
       document.getElementById('btnShowDendrogram').addEventListener('click', function() {
-        if (!window.dendrogramUrl) {
-            alert("Please run Proteinarium first");
+        var ppi = getProteinariumState();
+        if (!ppi.dendrogramUrl) {
+            alert("Please run Proteinarium for this cluster source first");
             return;
         }
-        window.popUpWindow = showDendrogramImage(window.dendrogramUrl + "&_=" + Date.now(), window.popUpWindow);
+        ppi.popUpWindow = showDendrogramImage(ppi.dendrogramUrl + "&_=" + Date.now(), ppi.popUpWindow);
       });
 
       // Generate PPI Network
       document.getElementById('btnGeneratePPINetwork').addEventListener('click', async function() {
-        window.clusterGraphData = [];
+        var ppi = getProteinariumState();
+        ppi.clusterGraphData = [];
         var clusterIds = document.getElementById('PPI-network-input').value.trim();
         clusterIds = clusterIds.split(',');
         clusterIds = clusterIds.map(function(c) {return c.trim();})
         clusterIds = clusterIds.filter(function(c) {return c.length > 0;})
 
-        var jobID = window.currentJobID;
+        var jobID = ppi.jobId;
         var container1 = document.getElementById('clusterContainer1');
         var container2 = document.getElementById('clusterContainer2');
         var comparisonToggleLabel = document.getElementById('btnComparePPINetwork');
@@ -6043,13 +6134,13 @@
             throw new Error('Failed to fetch PPI network graph data');
           }
           var graphData = await graphResponse.json();
-          window.clusterGraphData.push({clusterId: clusterIds[i], graphData: graphData, container: container});
+          ppi.clusterGraphData.push({clusterId: clusterIds[i], graphData: graphData, container: container});
         }
-        for (var i = 0; i < window.clusterGraphData.length; i++) {
-          var inst = renderInteractiveGraph(window.clusterGraphData[i].container, window.clusterGraphData[i].graphData, window.clusterGraphMode || '2D', window.clusterGraphData[i].clusterId);
-          window.clusterGraphData[i].instance = inst;
+        for (var i = 0; i < ppi.clusterGraphData.length; i++) {
+          var inst = renderInteractiveGraph(ppi.clusterGraphData[i].container, ppi.clusterGraphData[i].graphData, window.clusterGraphMode || '2D', ppi.clusterGraphData[i].clusterId);
+          ppi.clusterGraphData[i].instance = inst;
         }
-        finishTiming("ok", {n_graphs: window.clusterGraphData.length});
+        finishTiming("ok", {n_graphs: ppi.clusterGraphData.length, cluster_source: getActiveProteinariumSource()});
         } catch (err) {
           finishTiming("error", {error: err.message || String(err)});
           alert("PPI network error: " + (err.message || err));
@@ -6059,7 +6150,7 @@
       // Compare PPI Network Button
       document.getElementById('btnComparePPINetwork').addEventListener('click', function() {
         window.comparisonColorMode = !window.comparisonColorMode;
-        window.clusterGraphData.forEach(function(item) {
+        getProteinariumState().clusterGraphData.forEach(function(item) {
           item.instance = renderInteractiveGraph(item.container, item.graphData, window.clusterGraphMode || '2D', item.clusterId);
         });
       });
@@ -6091,8 +6182,8 @@
 
     // 2D View Button
     document.getElementById('view2D').addEventListener('click', function() {
-      if (window.clusterGraphMode !== '2D' && window.clusterGraphData) {
-        window.clusterGraphData.forEach(function(item) {
+      if (window.clusterGraphMode !== '2D' && getProteinariumState().clusterGraphData) {
+        getProteinariumState().clusterGraphData.forEach(function(item) {
             item.instance = renderInteractiveGraph(item.container, item.graphData, '2D', item.clusterId);
         });
       }
@@ -6100,8 +6191,8 @@
     
     // 3D View Button
     document.getElementById('view3D').addEventListener('click', function() {
-      if (window.clusterGraphMode !== '3D' && window.clusterGraphData) {
-        window.clusterGraphData.forEach(function(item) {
+      if (window.clusterGraphMode !== '3D' && getProteinariumState().clusterGraphData) {
+        getProteinariumState().clusterGraphData.forEach(function(item) {
             item.instance = renderInteractiveGraph(item.container, item.graphData, '3D', item.clusterId);
         });
       }
@@ -6705,17 +6796,19 @@
     });
 
     document.getElementById("btnExportProteinariumInput").addEventListener("click", function() {
-      if (!window.currentJobID) { alert("Please run Proteinarium first"); return; }
+      var ppi = getProteinariumState();
+      if (!ppi.jobId) { alert("Please run Proteinarium for this cluster source first"); return; }
       var a = document.createElement("a");
-      a.href = PYTHON_API + "/export_proteinarium_input?job_id=" + encodeURIComponent(window.currentJobID);
+      a.href = PYTHON_API + "/export_proteinarium_input?job_id=" + encodeURIComponent(ppi.jobId);
       a.download = "proteinarium_input.csv";
       a.click();
     });
 
     // Export Dendrogram Image
     document.getElementById("btnExportDendrogram").addEventListener("click", async function() {
-      if (!window.dendrogramUrl) { alert("Please run Proteinarium first"); return; }
-      var res = await fetch(window.dendrogramUrl);
+      var ppi = getProteinariumState();
+      if (!ppi.dendrogramUrl) { alert("Please run Proteinarium for this cluster source first"); return; }
+      var res = await fetch(ppi.dendrogramUrl);
       var blob = await res.blob();
       var a = document.createElement("a");
       a.href = URL.createObjectURL(blob);
@@ -6749,18 +6842,19 @@
 
     // Export PPI Network Graph (2D)
     document.getElementById("btnExportPPINetwork2D").addEventListener("click", function () {
-      if (!window.clusterGraphData || !window.clusterGraphData.length) {
+      var ppi = getProteinariumState();
+      if (!ppi.clusterGraphData || !ppi.clusterGraphData.length) {
         alert("No graph to export.");
         return;
       }
 
-      window.clusterGraphData.forEach(function (item) {
+      ppi.clusterGraphData.forEach(function (item) {
         if (!item.instance) return;
         item.instance.zoomToFit(0, 20);
       });
 
       setTimeout(function () {
-        window.clusterGraphData.forEach(function (item) {
+        ppi.clusterGraphData.forEach(function (item) {
           var canvas = item.container.querySelector("canvas");
           if (!canvas) return;
           var a = document.createElement("a");
@@ -6775,12 +6869,13 @@
 
     // Export PPI Network Graph (3D)
     document.getElementById("btnExportPPINetwork3D").addEventListener("click", function () {
-      if (!window.clusterGraphData || !window.clusterGraphData.length) {
+      var ppi = getProteinariumState();
+      if (!ppi.clusterGraphData || !ppi.clusterGraphData.length) {
         alert("No graph to export.");
         return;
       }
 
-      window.clusterGraphData.forEach(function (item) {
+      ppi.clusterGraphData.forEach(function (item) {
         if (!item.instance || !item.instance.renderer) return;
         var renderer = item.instance.renderer();
         var scene = item.instance.scene();
@@ -6920,6 +7015,10 @@
     });
 
     document.getElementById("btnExportClusterAnalysisTissuePlot").addEventListener("click", function() {
+      document.getElementById("btnExportTissuePlot").click();
+    });
+
+    document.getElementById("btnExportBanksyTissuePlot").addEventListener("click", function() {
       document.getElementById("btnExportTissuePlot").click();
     });
 
