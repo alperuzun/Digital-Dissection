@@ -42,8 +42,50 @@ def run_banksy_job(job_id, data):
         cluster_job_dir = os.path.join(job_dir, "cluster_banksy")
         os.makedirs(cluster_job_dir, exist_ok=True)
 
+        requested_barcodes = data.get("barcodes") or []
+        selected_barcodes = list(state.barcode_list)
+        selected_coords = state.coords_df
+        sparse_mat = csc_matrix(state.gene_matrix)
+
+        if requested_barcodes:
+            requested_set = {
+                norm_barcode(barcode)
+                for barcode in requested_barcodes
+            }
+
+            selected_indices = [
+                index
+                for index, barcode in enumerate(state.barcode_list)
+                if norm_barcode(barcode) in requested_set
+            ]
+
+            if not selected_indices:
+                raise ValueError("No ROI barcodes matched the expression matrix.")
+
+            selected_barcodes = [
+                state.barcode_list[index]
+                for index in selected_indices
+            ]
+
+            selected_set = {
+                norm_barcode(barcode)
+                for barcode in selected_barcodes
+            }
+
+            selected_coords = state.coords_df[
+                state.coords_df["barcode"]
+                .astype(str)
+                .map(norm_barcode)
+                .isin(selected_set)
+            ].copy()
+
+            sparse_mat = sparse_mat[:, selected_indices]
+
         coords_path = os.path.join(cluster_job_dir, "coords.csv")
-        state.coords_df[["barcode", "x", "y"]].to_csv(coords_path, index=False)
+        selected_coords[["barcode", "x", "y"]].to_csv(
+            coords_path,
+            index=False
+        )
 
         payload = {
             "coords_path": coords_path,
@@ -59,8 +101,7 @@ def run_banksy_job(job_id, data):
         }
 
         set_banksy_job(job_id, progress=15, stage="Filtering genes")
-
-        sparse_mat = csc_matrix(state.gene_matrix)
+        
         mtx_path = os.path.join(cluster_job_dir, "counts.mtx")
         genes_path = os.path.join(cluster_job_dir, "genes.tsv")
         barcodes_path = os.path.join(cluster_job_dir, "barcodes.tsv")
@@ -86,7 +127,7 @@ def run_banksy_job(job_id, data):
                 gene = state.gene_names[gene_idx]
                 f.write(f"{gene}\t{gene}\n")
         with open(barcodes_path, "w") as f:
-            for barcode in state.barcode_list:
+            for barcode in selected_barcodes:
                 f.write(barcode + "\n")
 
         payload.update(
@@ -116,10 +157,15 @@ def run_banksy_job(job_id, data):
         set_banksy_job(job_id, progress=90, stage="Finalizing results")
 
         spots = response["spots"]
-        state.barcode_to_cluster = {
-            norm_barcode(barcode): str(cluster)
-            for barcode, cluster in zip(spots["barcode"], spots["cluster"])
-        }
+
+        if not data.get("roi_only", False):
+            state.barcode_to_cluster = {
+                norm_barcode(barcode): str(cluster)
+                for barcode, cluster in zip(
+                    spots["barcode"],
+                    spots["cluster"]
+                )
+            }
 
         set_banksy_job(
             job_id,

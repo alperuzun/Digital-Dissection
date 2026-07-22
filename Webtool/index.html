@@ -1122,8 +1122,8 @@
   window.violinGenes = [];
   // Cluster settings
   window.clusterMethod = null;
-  window.ncells = null;
-  window.resolution = null;
+  window.ncells = 50000;
+  window.resolution = 0.5;
   window.seed = 42;
   window.spatial_aware_clustering = false;
   window.clusterSpots = null;
@@ -1144,6 +1144,11 @@
   window.banksyMinSpotsPerGene = 50;
   window.banksyMinCountsPerGene = 0;
   window.banksyHVGs = 2000;
+  // Within ROI Clustering
+  window.roiClusterSpots = null;
+  window.roiClusterMethod = null;
+  window.roiSeuratUMAP = null;
+  window.roiClusterLabel = null;
   // Deconvolution (CARD): topic lists per cluster
   window.topTopicsPerCluster = null;
   window.topTopicCountsPerCluster = null;
@@ -1353,9 +1358,12 @@
               </div>
               <div class="step-aux-row">
                 <span class="step-aux-label">Display</span>
-                <label class="step-aux-toggle">
-                  <input type="checkbox" id="showTissueImage" checked />
-                  <span>Show tissue image</span>
+              </div>
+              <div class="step-aux-row">
+                <label class="step-aux-toggle" for="tissueOpacitySlider">
+                  <span>Tissue opacity</span>
+                  <input type="range" id="tissueOpacitySlider" min="0" max="100" value="100" />
+                  <span id="tissueOpacityValue" class="step-aux-num">100%</span>
                 </label>
                 <label class="step-aux-toggle" for="spotOpacitySlider">
                   <span>Spot opacity</span>
@@ -1624,6 +1632,39 @@
                   <tr><td colspan="7" style="padding: 8px; color: #777;">Run differential expression to see results.</td></tr>
                 </tbody>
               </table>
+            </div>
+          </div>
+
+          <!-- Within ROI Clustering -->
+          <div id="withinROIClustering" class="viz-column" style="margin-bottom: 1rem; display: none;">
+            <h3 style="margin-top: 0;">Within ROI Clustering</h3>
+
+            <p class="hint" style="font-size: 0.7rem; color: #555; margin: 0 0 0.75rem;">
+              Check one ROI above. Clustering uses the settings from the Cluster Selection tab.
+            </p>
+
+            <div class="cluster-actions">
+              <button type="button" id="btnRunSeuratROI" class="load-data-btn" style="display: none;">
+                Run Seurat Clustering on ROI
+              </button>
+
+              <button type="button" id="btnRunBanksyROI" class="load-data-btn" style="display: none;">
+                Run BANKSY Clustering on ROI
+              </button>
+
+              <button type="button" id="btnExitROIFocus" class="load-data-btn" style="display: none;">
+                Exit to Full View
+              </button>
+
+              <button type="button" id="btnExportROIClusters" class="load-data-btn" style="display: none;">
+                Export ROI Clusters (CSV)
+              </button>
+
+              <button type="button" id="btnExportROIClusterImage" class="load-data-btn" style="display: none;">
+                Export ROI Cluster Image
+              </button>
+
+              <span id="roiClusterStatus" class="step-status"></span>
             </div>
           </div>
 
@@ -2412,6 +2453,18 @@
         banksySettings.style.display = config.enabled_methods.indexOf('cluster_banksy') !== -1 ? '' : 'none';
       }
 
+      var enabledMethods = config.enabled_methods || [];
+      var hasSeurat = enabledMethods.indexOf("cluster_seurat") !== -1;
+      var hasBanksy = enabledMethods.indexOf("cluster_banksy") !== -1;
+
+      var roiClusterContainer = document.getElementById("withinROIClustering");
+      var roiSeuratButton = document.getElementById("btnRunSeuratROI");
+      var roiBanksyButton = document.getElementById("btnRunBanksyROI");
+
+      roiSeuratButton.style.display = hasSeurat ? "" : "none";
+      roiBanksyButton.style.display = hasBanksy ? "" : "none";
+      roiClusterContainer.style.display = (hasSeurat || hasBanksy) ? "" : "none";
+
       var clusterSelect = document.getElementById('cmbCluster');
       if (clusterSelect && clusterSelect.value) {
         window.clusterMethod = parseInt(clusterSelect.value, 10) || null;
@@ -2594,15 +2647,17 @@
 
     // tissue display controls set up
     function setupTissueDisplayControls() {
-      var chkShowTissue = document.getElementById("showTissueImage");
+      var tissueOpacitySlider = document.getElementById("tissueOpacitySlider");
+      var tissueOpacityValueEl = document.getElementById("tissueOpacityValue");
       var opacitySlider = document.getElementById("spotOpacitySlider");
       var opacityValueEl = document.getElementById("spotOpacityValue");
 
-      chkShowTissue.addEventListener("change", function() {
+      tissueOpacitySlider.addEventListener("input", function() {
         var plotDiv = document.getElementById("spatialPlot");
+        var opacity = Number(tissueOpacitySlider.value) / 100;
+        if (tissueOpacityValueEl) tissueOpacityValueEl.textContent = Math.round(opacity * 100) + "%";
         if (!plotDiv || !plotDiv.data || !plotDiv.layout || !plotDiv.layout.images) return;
-        var newOpacity = chkShowTissue.checked ? 1 : 0;
-        Plotly.relayout(plotDiv, {"images[0].opacity": newOpacity});
+        Plotly.relayout(plotDiv, {"images[0].opacity": opacity});
       });
 
       opacitySlider.addEventListener("input", function() {
@@ -2691,8 +2746,8 @@
 
       if (!Number.isFinite(xMin) || !Number.isFinite(xMax) || !Number.isFinite(yMin) || !Number.isFinite(yMax)) return null;
 
-      var xPad = Math.max((xMax - xMin) * 0.05, 50);
-      var yPad = Math.max((yMax - yMin) * 0.05, 50);
+      var xPad = Math.max((xMax - xMin) * 0.05, 100);
+      var yPad = Math.max((yMax - yMin) * 0.05, 100);
 
       xMin = Math.max(0, xMin - xPad);
       xMax = Math.min(imageWidth, xMax + xPad);
@@ -2731,8 +2786,10 @@
         showticklabels: false,
       };
 
-      var chkShowTissue = document.getElementById("showTissueImage");
-      var imageOpacity = (chkShowTissue && !chkShowTissue.checked) ? 0 : 1;
+      var tissueOpacitySlider = document.getElementById("tissueOpacitySlider");
+      var imageOpacity = tissueOpacitySlider
+        ? Number(tissueOpacitySlider.value) / 100
+        : 1;
 
       base.images = [{
         source: imageUrl,
@@ -2832,7 +2889,7 @@
           }
 
         // Cluster selected — cell-type composition view
-        } else if (window.spotColorMode === "cluster_celltype") {
+        } else if (window.spotColorMode == "cluster_celltype") {
           var selectedGroup = groups[selectedClusterID];
           if (selectedGroup) {
             var activeCellType = window.selectedDominantCellType;
@@ -2851,7 +2908,7 @@
               var cellTypeName = cellTypeNames[j];
               var cellGroup = cellTypeGroups[cellTypeName];
               var markerColor = colorPalette[j % colorPalette.length];
-              var isMatch = !activeCellType || (cellTypeName === activeCellType);
+              var isMatch = !activeCellType || (cellTypeName != activeCellType);
 
               data.push(makeSpotTrace({
                 name: cellTypeName,
@@ -2944,16 +3001,31 @@
       var canvas = document.getElementById("freeHandCanvas");
       canvas.width = canvas.clientWidth;
       canvas.height = canvas.clientHeight;
+
       window.currentImageSize = {width: imageWidth, height: imageHeight};
       Plotly.newPlot("spatialPlot", data, layout, {displaylogo: false, responsive: true});
+      
       var legendTitle = null;
+
       if (legendItems.length > 0) {
-        if (window.spotColorMode === "cluster_celltype") {
+        if (window.spotColorMode == "cluster_celltype") {
           legendTitle = "Cell Types";
+
         } else if (isDeconvolutionMode()) {
           legendTitle = "Cell Types";
+        
         } else {
-          legendTitle = "Clusters";
+          if (window.clusterSpots == window.roiClusterSpots && window.roiClusterMethod) {
+            var methodName = window.roiClusterMethod == "banksy" ? "BANKSY" : "Seurat";
+            legendTitle = window.roiClusterLabel + " (" + methodName + ") Clusters";
+          } else {
+            var clusterSource = inferClusterSourceFromActiveSpots();
+            if (clusterSource == "banksy") {
+              legendTitle = "BANKSY Clusters";
+            } else if (clusterSource == "seurat") {
+              legendTitle = "Seurat Clusters";
+            }
+          }
         }
       }
       buildClusterLegend(legendItems, legendTitle);
@@ -3354,6 +3426,239 @@
       if (roi.n_spots != null) return roi.n_spots;
       return getBarcodesFromROI(roi).length;
     }
+
+    // Within ROI Clustering
+    function getSingleROIForClustering() {
+      var selectedROIs = window.roiList.filter(function(roi) {
+        return roi.show;
+      });
+
+      if (selectedROIs.length !== 1) {
+        alert("Check exactly one ROI before running within ROI clustering.");
+        return null;
+      }
+
+      var roi = selectedROIs[0];
+      var barcodes = getBarcodesFromROI(roi);
+
+      if (!barcodes.length) {
+        alert("The selected ROI does not contain any spots.");
+        return null;
+      }
+
+      return {
+        roi: roi,
+        barcodes: barcodes
+      };
+    }
+
+
+    function pollROIClusterJob(statusUrl, jobId, button, methodLabel) {
+      return new Promise(function(resolve, reject) {
+        var poll = setInterval(function() {
+          fetch(statusUrl + encodeURIComponent(jobId))
+            .then(function(response) {
+              return response.json();
+            })
+            .then(function(job) {
+              button.textContent =
+                "Running " + methodLabel + " " +
+                job.progress + "% - " + job.stage;
+
+              if (job.status === "complete") {
+                clearInterval(poll);
+                resolve(job.result);
+              } else if (job.status === "error") {
+                clearInterval(poll);
+                reject(new Error(job.error || methodLabel + " clustering failed"));
+              }
+            })
+            .catch(function(err) {
+              clearInterval(poll);
+              reject(err);
+            });
+        }, 1500);
+      });
+    }
+
+
+    async function runClusteringWithinROI(method, button) {
+      var selection = getSingleROIForClustering();
+      if (!selection) return;
+
+      var barcodes = selection.barcodes;
+      var methodLabel;
+      var startUrl;
+      var statusUrl;
+      var payload;
+
+      if (method === "seurat") {
+        if (barcodes.length < 51) {
+          alert("Seurat ROI clustering currently requires at least 51 spots.");
+          return;
+        }
+
+        methodLabel = "Seurat";
+        startUrl = PYTHON_API + "/run_cluster/start";
+        statusUrl = PYTHON_API + "/run_cluster/status/";
+
+        payload = {
+          clusterMethod: window.clusterMethod,
+          ncells: window.ncells,
+          resolution: window.resolution,
+          seed: window.seed,
+          seurat_min_spots_per_gene: window.seuratMinSpotsPerGene,
+          seurat_min_counts_per_gene: window.seuratMinCountsPerGene,
+          seurat_nfeatures: window.seuratNfeatures,
+          barcodes: barcodes,
+          roi_only: true
+        };
+      } else {
+        var minimumBanksySpots = Math.max(
+          window.banksyKGeom + 1,
+          window.banksyKNeighbors + 1,
+          window.banksyUseAgf ? 31 : 3
+        );
+
+        if (barcodes.length < minimumBanksySpots) {
+          alert(
+            "BANKSY needs at least " + minimumBanksySpots +
+            " spots with the current neighbor settings."
+          );
+          return;
+        }
+
+        methodLabel = "BANKSY";
+        startUrl = PYTHON_API + "/run_cluster_banksy/start";
+        statusUrl = PYTHON_API + "/run_cluster_banksy/status/";
+
+        payload = {
+          algo: window.banksyAlgo,
+          lambda: window.banksyLambda,
+          k_geom: window.banksyKGeom,
+          resolution: window.banksyResolution,
+          k_neighbors: window.banksyKNeighbors,
+          use_agf: window.banksyUseAgf,
+          seed: window.seed,
+          variable_genes: window.banksyHVGs,
+          banksy_min_spots_per_gene: window.banksyMinSpotsPerGene,
+          banksy_min_counts_per_gene: window.banksyMinCountsPerGene,
+          barcodes: barcodes,
+          roi_only: true
+        };
+      }
+
+      var originalText = button.textContent;
+      var status = document.getElementById("roiClusterStatus");
+
+      button.disabled = true;
+      button.textContent = "Starting " + methodLabel;
+      status.textContent = "Preparing " + selection.roi.label;
+
+      try {
+        var response = await fetch(startUrl, {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify(payload)
+        });
+
+        var startData = await response.json();
+
+        if (!response.ok || startData.error) {
+          throw new Error(startData.error || "Clustering could not be started.");
+        }
+
+        var data = await pollROIClusterJob(
+          statusUrl,
+          startData.job_id,
+          button,
+          methodLabel
+        );
+
+        var spots = data.spots;
+
+        window.roiClusterSpots = {
+          barcode: spots.barcode.slice(),
+          x: spots.x.slice(),
+          y: spots.y.slice(),
+          cluster: spots.cluster.slice()
+        };
+
+        window.roiClusterMethod = method;
+        window.roiClusterLabel = selection.roi.label;
+        window.roiSeuratUMAP = method === "seurat" ? (data.umap || null) : null;
+
+        window.clusterSpots = window.roiClusterSpots;
+        window.selectedClusterId = null;
+        window.selectedDominantCellType = null;
+        window.topicTypes = null;
+        window.spotColorMode = "Discrete";
+
+        window.tissueSpotFitRange = computeSpotFitRange(
+          window.roiClusterSpots,
+          window.tissueImageSize.width,
+          window.tissueImageSize.height
+        );
+
+        document.getElementById("btnExitROIFocus").style.display = "";
+        document.getElementById("btnExportROIClusters").style.display = "";
+        document.getElementById("btnExportROIClusterImage").style.display = "";
+
+        status.textContent =
+          methodLabel + " completed for " +
+          selection.roi.label + " (" +
+          spots.barcode.length + " spots)";
+
+        await refreshTissueSpotOverlay();
+        updateDEClusterDropdowns();
+        updateGraphGroupDropdown();
+        updateChatContextStatus();
+      } catch (err) {
+        console.error(methodLabel + " ROI clustering error:", err);
+        status.textContent = "Clustering failed.";
+        alert(methodLabel + " ROI clustering error: " + (err.message || err));
+      } finally {
+        button.textContent = originalText;
+        button.disabled = false;
+      }
+    }
+
+
+    document.getElementById("btnRunSeuratROI").addEventListener("click", function() {
+      runClusteringWithinROI("seurat", this);
+    });
+
+
+    document.getElementById("btnRunBanksyROI").addEventListener("click", function() {
+      runClusteringWithinROI("banksy", this);
+    });
+
+
+    document.getElementById("btnExitROIFocus").addEventListener("click", async function() {
+      window.roiClusterSpots = null;
+      window.roiClusterMethod = null;
+      window.roiSeuratUMAP = null;
+      window.roiClusterLabel = null;
+
+      window.clusterSpots = null;
+      window.selectedClusterId = null;
+      window.selectedDominantCellType = null;
+      window.topicTypes = null;
+      window.spotColorMode = "Discrete";
+
+      window.tissueSpotFitRange = null;
+
+      this.style.display = "none";
+      document.getElementById("btnExportROIClusters").style.display = "none";
+      document.getElementById("btnExportROIClusterImage").style.display = "none";
+      document.getElementById("roiClusterStatus").textContent = "";
+
+      buildClusterLegend([], "");
+      await refreshTissueSpotOverlay();
+      updateDEClusterDropdowns();
+      updateGraphGroupDropdown();
+      updateChatContextStatus();
+    });
 
 
     // Filter prefixes
@@ -4768,19 +5073,36 @@
 
     // Generate heatmap
     document.getElementById("btnGenerateHeatmap").addEventListener("click", function() {
-      var groups = getVisibleRoiGroups();
-      var usedClusters = false;
-      if (groups.length < 2) {
+      
+      var selectedGroup = document.getElementById("cmbGraphGroup").value;
+      var groups;
+      var groupAxisLabel;
+
+      if (selectedGroup == "all") {
+
         groups = getClusterGroups();
-        usedClusters = true;
-      }
-      if (groups.length < 2) {
-        alert("Heatmap requires at least two groups. Select at least two ROIs or run clustering first.");
+        groupAxisLabel = "Cluster";
+
+        if (groups.length < 2) {
+          alert("Run clustering first to generate a heatmap of all spots.");
+          return;
+        }
+      } else if (selectedGroup == "roi") {
+        
+        groups = getVisibleRoiGroups();
+        groupAxisLabel = "ROI";
+        if (groups.length < 2) {
+          alert("Select at least two ROIs for the heatmap.");
+          return;
+        }
+      } else {
+        alert("Select ROI or All spots to generate a heatmap.");
         return;
       }
-      var groupAxisLabel = usedClusters ? "Cluster" : "ROI";
+
       var barcodes = groups.map(function(group) {return group.barcodes;});
       var roi_labels = groups.map(function(group) {return group.label;});
+
       var mode = document.getElementById("cmbAggregate").value;
       var topN = parseInt(document.getElementById("spnTopN").value, 10);
       var logBase = document.getElementById("cmbDataTransformation").value;
@@ -4856,6 +5178,14 @@
 
     // Generate Violinplot
     document.getElementById("btnGenerateViolin").addEventListener("click", function() {
+      var genes = window.violinGenes || [];
+
+      if (genes.length === 0) {
+        alert("Enter at least one gene before generating the violin plot.");
+        document.getElementById("txtViolinGenes").focus();
+        return;
+      }
+      
       var roi = (window.roiList).filter(function(r) {return r.show;});
       if (roi.length < 2) {
         alert("At least 2 ROIs are needed for the Violin plot.");
@@ -4868,7 +5198,6 @@
         roi_labels.push(selected.label);
       });
       var logBase = document.getElementById("cmbDataTransformation").value;
-      var genes = window.violinGenes;
 
       fetch(PYTHON_API + "/violinplot", {
         method: "POST",
@@ -6752,6 +7081,52 @@
       a.href = URL.createObjectURL(blob);
       a.download = "roi_expression.csv";
       a.click();
+    });
+
+    // Export ROI Clusters (CSV)
+    document.getElementById("btnExportROIClusters").addEventListener("click", function() {
+      var spots = window.roiClusterSpots;
+
+      if (!spots || !spots.barcode || !spots.barcode.length) {
+        alert("Run within-ROI clustering first.");
+        return;
+      }
+
+      var methodName = window.roiClusterMethod == "banksy" ? "BANKSY" : "Seurat";
+      var rows = ["barcode,x,y,roi,method,cluster"];
+
+      for (var i = 0; i < spots.barcode.length; i++) {
+        rows.push([
+          spots.barcode[i],
+          spots.x[i],
+          spots.y[i],
+          window.roiClusterLabel,
+          methodName,
+          spots.cluster[i]
+        ].map(formatCSVCell).join(","));
+      }
+
+      var blob = new Blob([rows.join("\n")], {type: "text/csv"});
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement("a");
+
+      a.href = url;
+      a.download =
+        window.roiClusterLabel + "_" +
+        window.roiClusterMethod + "_clusters.csv";
+
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    // Export ROI Cluster Image
+    document.getElementById("btnExportROIClusterImage").addEventListener("click", function() {
+      if (!window.roiClusterSpots) {
+        alert("Run within-ROI clustering first.");
+        return;
+      }
+
+      document.getElementById("btnExportTissuePlot").click();
     });
 
     // Export Gene Lookup Table
