@@ -3253,11 +3253,11 @@
     }
 
     // Cluster legend color
-    var colorPalette = ['#1F577B', '#A56BA7', '#E0A7C8', '#E069A6', 
-    '#941456', '#FCBC10', '#EF7B77', '#279AD7', '#F0EEF0', '#EAEFC5', 
-    '#7CBB5F', '#368650', '#A499CC', '#5E4D9A', '#78C2ED', '#866017', 
-    '#9F987F', '#E0DFED', '#01A0A7', '#75C8CC', '#F0D7BC', '#D5B26C', 
-    '#D5DA48', '#B6B812', '#9DC3C3', '#A89C92', '#FEE00C', '#FEF2A1']
+    var colorPalette = ['#FEE00C', '#FCBC10', '#D5DA48', '#7CBB5F',
+    '#EF7B77', '#01A0A7', '#D5B26C', '#279AD7', '#E069A6', '#B6B812',
+    '#75C8CC', '#F0D7BC', '#866017', '#78C2ED', '#368650', '#A56BA7',
+    '#E0A7C8', '#941456', '#1F577B', '#A499CC', '#5E4D9A', '#9DC3C3',
+    '#A89C92', '#9F987F', '#EAEFC5', '#E0DFED', '#F0EEF0', '#FEF2A1']
 
     function spotDisplayLabel(clusterID) {
       var topicTypes = window.topicTypes;
@@ -3623,6 +3623,27 @@
       }
     }
 
+    function clearROIFocusState() {
+      var isROIFocused = !!(
+        window.roiClusterSpots ||
+        window.roiClusterMethod
+      );
+
+      if (!isROIFocused) return false;
+
+      window.roiClusterSpots = null;
+      window.roiClusterMethod = null;
+      window.roiSeuratUMAP = null;
+      window.roiClusterLabel = null;
+      window.tissueSpotFitRange = null;
+
+      document.getElementById("btnExitROIFocus").style.display = "none";
+      document.getElementById("btnExportROIClusters").style.display = "none";
+      document.getElementById("btnExportROIClusterImage").style.display = "none";
+      document.getElementById("roiClusterStatus").textContent = "";
+
+      return true;
+    }
 
     document.getElementById("btnRunSeuratROI").addEventListener("click", function() {
       runClusteringWithinROI("seurat", this);
@@ -3635,23 +3656,13 @@
 
 
     document.getElementById("btnExitROIFocus").addEventListener("click", async function() {
-      window.roiClusterSpots = null;
-      window.roiClusterMethod = null;
-      window.roiSeuratUMAP = null;
-      window.roiClusterLabel = null;
+      clearROIFocusState();
 
       window.clusterSpots = null;
       window.selectedClusterId = null;
       window.selectedDominantCellType = null;
       window.topicTypes = null;
       window.spotColorMode = "Discrete";
-
-      window.tissueSpotFitRange = null;
-
-      this.style.display = "none";
-      document.getElementById("btnExportROIClusters").style.display = "none";
-      document.getElementById("btnExportROIClusterImage").style.display = "none";
-      document.getElementById("roiClusterStatus").textContent = "";
 
       buildClusterLegend([], "");
       await refreshTissueSpotOverlay();
@@ -6058,16 +6069,25 @@
       });
     });
 
-    document.getElementById('btnDisplayClusters').addEventListener('click', function() {
-      if (!window.seuratClusterSpots) { alert("Run clustering first."); return; }
+    document.getElementById("btnDisplayClusters").addEventListener("click", async function() {
+      if (!window.seuratClusterSpots) {
+        alert("Run clustering first.");
+        return;
+      }
+
+      clearROIFocusState();
+
       window.clusterSpots = window.seuratClusterSpots;
       window.topicTypes = null;
       window.selectedClusterId = null;
-      window.spotColorMode = 'Discrete';
-      refreshTissueSpotOverlay();
+      window.selectedDominantCellType = null;
+      window.spotColorMode = "Discrete";
+
+      await refreshTissueSpotOverlay();
       updateDEClusterDropdowns();
       updateProteinariumClusterSourceDropdown();
       updateGraphGroupDropdown();
+      updateChatContextStatus();
     });
 
     // Run BANKSY cluster button
@@ -6156,16 +6176,25 @@
       });
     });
 
-    document.getElementById('btnDisplayBanksyClusters').addEventListener('click', function() {
-      if (!window.banksyClusterSpots) { alert("Run BANKSY clustering first."); return; }
+    document.getElementById("btnDisplayBanksyClusters").addEventListener("click", async function() {
+      if (!window.banksyClusterSpots) {
+        alert("Run BANKSY clustering first.");
+        return;
+      }
+
+      clearROIFocusState();
+
       window.clusterSpots = window.banksyClusterSpots;
       window.topicTypes = null;
       window.selectedClusterId = null;
-      window.spotColorMode = 'Discrete';
-      refreshTissueSpotOverlay();
+      window.selectedDominantCellType = null;
+      window.spotColorMode = "Discrete";
+
+      await refreshTissueSpotOverlay();
       updateDEClusterDropdowns();
       updateProteinariumClusterSourceDropdown();
       updateGraphGroupDropdown();
+      updateChatContextStatus();
     });
 
     // Gene Filter Proteinarium options
