@@ -369,7 +369,7 @@ methods:
                   tissues: [Lung, Liver, Colon, Brain, Kidney, Breast]
                   custom: false
                 - value: CustomReference
-                  label: Custom Reference
+                  label: Custom Marker Reference
                   tissues: []
                   custom: true
 
