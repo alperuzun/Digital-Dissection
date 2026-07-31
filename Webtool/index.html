@@ -1149,6 +1149,11 @@
   window.roiClusterMethod = null;
   window.roiSeuratUMAP = null;
   window.roiClusterLabel = null;
+  // Within ROI Deconvolution
+  window.roiDeconvolutionSpots = null;
+  window.roiDeconvolutionTopicTypes = null;
+  window.roiDeconvolutionJobID = null;
+  window.roiDeconvolutionLabel = null;
   // Deconvolution (CARD): topic lists per cluster
   window.topTopicsPerCluster = null;
   window.topTopicCountsPerCluster = null;
@@ -1665,6 +1670,35 @@
               </button>
 
               <span id="roiClusterStatus" class="step-status"></span>
+            </div>
+          </div>
+
+          <!-- Within ROI Deconvolution -->
+          <div id="withinROIDeconvolution" class="viz-column" style="margin-bottom: 1rem; display: none;">
+            <h3 style="margin-top: 0;">Within ROI Deconvolution</h3>
+
+            <p class="hint" style="font-size: 0.7rem; color: #555; margin: 0 0 0.75rem;">
+              Check one ROI above. Deconvolution uses the settings from the Deconvolution tab.
+            </p>
+
+            <div class="cluster-actions">
+              <button type="button" id="btnRunCARDROI" class="load-data-btn">
+                Run Deconvolution On ROI
+              </button>
+
+              <button type="button" id="btnExitROIDeconvolutionFocus" class="load-data-btn" style="display: none;">
+                Exit to Full View
+              </button>
+
+              <button type="button" id="btnExportROIDeconvolution" class="load-data-btn" style="display: none;">
+                Export ROI Deconvolution (CSV)
+              </button>
+
+              <button type="button" id="btnExportROIDeconvolutionImage" class="load-data-btn" style="display: none;">
+                Export ROI Deconvolution Image
+              </button>
+
+              <span id="roiDeconvolutionStatus" class="step-status"></span>
             </div>
           </div>
 
@@ -2456,14 +2490,19 @@
       var enabledMethods = config.enabled_methods || [];
       var hasSeurat = enabledMethods.indexOf("cluster_seurat") !== -1;
       var hasBanksy = enabledMethods.indexOf("cluster_banksy") !== -1;
+      var hasCARD = (config.deconvolution_options || []).some(function(method) {
+        return method.value == "CARD";
+      });
 
       var roiClusterContainer = document.getElementById("withinROIClustering");
       var roiSeuratButton = document.getElementById("btnRunSeuratROI");
       var roiBanksyButton = document.getElementById("btnRunBanksyROI");
+      var roiDeconvolutionContainer = document.getElementById("withinROIDeconvolution");
 
       roiSeuratButton.style.display = hasSeurat ? "" : "none";
       roiBanksyButton.style.display = hasBanksy ? "" : "none";
       roiClusterContainer.style.display = (hasSeurat || hasBanksy) ? "" : "none";
+      roiDeconvolutionContainer.style.display = hasCARD ? "" : "none";
 
       var clusterSelect = document.getElementById('cmbCluster');
       if (clusterSelect && clusterSelect.value) {
@@ -3012,7 +3051,11 @@
           legendTitle = "Cell Types";
 
         } else if (isDeconvolutionMode()) {
-          legendTitle = "Cell Types";
+          legendTitle =
+            window.clusterSpots == window.roiDeconvolutionSpots &&
+            window.roiDeconvolutionLabel
+              ? window.roiDeconvolutionLabel + " Cell Types"
+              : "Cell Types";
         
         } else {
           if (window.clusterSpots == window.roiClusterSpots && window.roiClusterMethod) {
@@ -3253,11 +3296,11 @@
     }
 
     // Cluster legend color
-    var colorPalette = ['#FEE00C', '#FCBC10', '#D5DA48', '#7CBB5F',
-    '#EF7B77', '#01A0A7', '#D5B26C', '#279AD7', '#E069A6', '#B6B812',
-    '#75C8CC', '#F0D7BC', '#866017', '#78C2ED', '#368650', '#A56BA7',
-    '#E0A7C8', '#941456', '#1F577B', '#A499CC', '#5E4D9A', '#9DC3C3',
-    '#A89C92', '#9F987F', '#EAEFC5', '#E0DFED', '#F0EEF0', '#FEF2A1']
+    var colorPalette = ['#EF7B77', '#FCBC10', '#FEE00C', '#D5DA48',
+    '#7CBB5F', '#01A0A7', '#279AD7', '#5E4D9A', '#A56BA7', '#E069A6',
+    '#941456', '#E0A7C8', '#D5B26C', '#866017', '#F0D7BC', '#B6B812',
+    '#FEF2A1', '#EAEFC5', '#368650', '#75C8CC', '#9DC3C3', '#78C2ED',
+    '#1F577B', '#A499CC', '#E0DFED', '#A89C92', '#9F987F', '#F0EEF0']
 
     function spotDisplayLabel(clusterID) {
       var topicTypes = window.topicTypes;
@@ -3427,14 +3470,14 @@
       return getBarcodesFromROI(roi).length;
     }
 
-    // Within ROI Clustering
-    function getSingleROIForClustering() {
+    // Within ROI analyses
+    function getSingleROIForAnalysis(analysisLabel) {
       var selectedROIs = window.roiList.filter(function(roi) {
         return roi.show;
       });
 
       if (selectedROIs.length !== 1) {
-        alert("Check exactly one ROI before running within ROI clustering.");
+        alert("Check exactly one ROI before running " + analysisLabel + ".");
         return null;
       }
 
@@ -3483,7 +3526,7 @@
 
 
     async function runClusteringWithinROI(method, button) {
-      var selection = getSingleROIForClustering();
+      var selection = getSingleROIForAnalysis("within ROI clustering");
       if (!selection) return;
 
       var barcodes = selection.barcodes;
@@ -3577,6 +3620,8 @@
 
         var spots = data.spots;
 
+        clearROIDeconvolutionFocusState();
+
         window.roiClusterSpots = {
           barcode: spots.barcode.slice(),
           x: spots.x.slice(),
@@ -3669,6 +3714,219 @@
       updateDEClusterDropdowns();
       updateGraphGroupDropdown();
       updateChatContextStatus();
+    });
+
+    function getCARDROIRequestPayload(barcodes) {
+      var method = document.getElementById("cmbDeconvolutionMethod").value;
+      var mode = document.getElementById("cmbDeconvolutionMode").value;
+      var reference = document.getElementById("cmbAnnotationMethod").value;
+      var tissueType = document.getElementById("cmbTissueType").value;
+      var referenceConfig = getSelectedReferenceConfig();
+
+      if (method != "CARD") {
+        alert("Select CARD in the Deconvolution tab first.");
+        return null;
+      }
+
+      if (referenceConfig && referenceConfig.custom === true) {
+        var hasUploadedReference = mode == "scRNAseqReference"
+          ? (window.customScRNAseqCountsUploaded && window.customScRNAseqMetaUploaded)
+          : window.customMarkerReferenceUploaded;
+
+        if (!hasUploadedReference) {
+          alert(mode == "scRNAseqReference"
+            ? "Please upload both counts and metadata files."
+            : "Please upload a reference file first.");
+          return null;
+        }
+      }
+
+      var minCountGene = document.getElementById("spnMinCountGeneCARD").value;
+      var minCountSpot = document.getElementById("spnMinCountSpotCARD").value;
+      var minMarkers = document.getElementById("spnMinMarkersCARD").value;
+      var topK = document.getElementById("spnTopKCARD").value;
+
+      if (mode == "MarkerReference" && Number(minMarkers) < 20) {
+        alert("20 minimum marker genes required.");
+        return null;
+      }
+
+      var scBarcodeColumn = document.getElementById("txtScRNAseqBarcodeColumn").value.trim();
+      var scCellTypeColumn = document.getElementById("txtScRNAseqCellTypeColumn").value.trim();
+      var scSampleColumn = document.getElementById("txtScRNAseqSampleColumn").value.trim();
+
+      if (mode == "scRNAseqReference" &&
+          (!scBarcodeColumn || !scCellTypeColumn || !scSampleColumn)) {
+        alert("Please provide barcode, cell type, and sample column names.");
+        return null;
+      }
+
+      return {
+        min_count_gene: minCountGene || 100,
+        min_count_spot: minCountSpot || 5,
+        min_markers: minMarkers || 20,
+        topK: topK || 50,
+        deconvolutionMethod: method,
+        deconvolutionMode: mode,
+        annotationMethod: reference,
+        tissueType: tissueType,
+        scBarcodeColumn: scBarcodeColumn,
+        scCellTypeColumn: scCellTypeColumn,
+        scSampleColumn: scSampleColumn,
+        barcodes: barcodes,
+        roi_only: true
+      };
+    }
+
+    async function runDeconvolutionWithinROI(button) {
+      var selection = getSingleROIForAnalysis("within ROI deconvolution");
+      if (!selection) return;
+
+      var payload = getCARDROIRequestPayload(selection.barcodes);
+      if (!payload) return;
+
+      var originalText = button.textContent;
+      var status = document.getElementById("roiDeconvolutionStatus");
+
+      button.disabled = true;
+      button.textContent = "Starting Deconvolution";
+      status.textContent = "Preparing " + selection.roi.label;
+
+      try {
+        var response = await fetch(PYTHON_API + "/run_CARD/start", {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify(payload)
+        });
+
+        var startData = await response.json();
+
+        if (!response.ok || startData.error) {
+          throw new Error(startData.error || "Deconvolution could not be started.");
+        }
+
+        var data = await pollCardJob(startData.job_id, button);
+        var spots = data.spots;
+        var topicTypes = data.topicTypes || [];
+
+        if (!spots || !Array.isArray(spots.barcode) ||
+            !Array.isArray(spots.x) || !Array.isArray(spots.y) ||
+            !Array.isArray(spots.cluster)) {
+          throw new Error("Invalid response: missing CARD spots.");
+        }
+
+        clearROIFocusState();
+        clearROIDeconvolutionFocusState();
+
+        window.roiDeconvolutionSpots = {
+          barcode: spots.barcode.slice(),
+          x: spots.x.slice(),
+          y: spots.y.slice(),
+          cluster: spots.cluster.slice()
+        };
+        window.roiDeconvolutionTopicTypes = topicTypes.slice();
+        window.roiDeconvolutionJobID = data.job_id;
+        window.roiDeconvolutionLabel = selection.roi.label;
+
+        window.clusterSpots = window.roiDeconvolutionSpots;
+        window.topicTypes = window.roiDeconvolutionTopicTypes;
+        window.selectedClusterId = null;
+        window.selectedDominantCellType = null;
+        window.currentCARDProportionOverlay = null;
+        window.spotColorMode = "Discrete";
+
+        window.tissueSpotFitRange = computeSpotFitRange(
+          window.roiDeconvolutionSpots,
+          window.tissueImageSize.width,
+          window.tissueImageSize.height
+        );
+
+        document.getElementById("btnExitROIDeconvolutionFocus").style.display = "";
+        document.getElementById("btnExportROIDeconvolution").style.display = "";
+        document.getElementById("btnExportROIDeconvolutionImage").style.display = "";
+
+        status.textContent =
+          "CARD completed for " +
+          selection.roi.label + " (" +
+          spots.barcode.length + " spots)";
+
+        await refreshTissueSpotOverlay();
+        updateGraphGroupDropdown();
+        updateChatContextStatus();
+      } catch (err) {
+        console.error("ROI deconvolution error:", err);
+        status.textContent = "Deconvolution failed.";
+        alert("ROI deconvolution error: " + (err.message || err));
+      } finally {
+        button.textContent = originalText;
+        button.disabled = false;
+      }
+    }
+
+    function clearROIDeconvolutionFocusState() {
+      var isROIFocused = !!(
+        window.roiDeconvolutionSpots ||
+        window.roiDeconvolutionJobID
+      );
+
+      if (!isROIFocused) return false;
+
+      window.roiDeconvolutionSpots = null;
+      window.roiDeconvolutionTopicTypes = null;
+      window.roiDeconvolutionJobID = null;
+      window.roiDeconvolutionLabel = null;
+      window.tissueSpotFitRange = null;
+
+      document.getElementById("btnExitROIDeconvolutionFocus").style.display = "none";
+      document.getElementById("btnExportROIDeconvolution").style.display = "none";
+      document.getElementById("btnExportROIDeconvolutionImage").style.display = "none";
+      document.getElementById("roiDeconvolutionStatus").textContent = "";
+
+      return true;
+    }
+
+    document.getElementById("btnRunCARDROI").addEventListener("click", function() {
+      runDeconvolutionWithinROI(this);
+    });
+
+    document.getElementById("btnExitROIDeconvolutionFocus").addEventListener("click", async function() {
+      clearROIDeconvolutionFocusState();
+
+      window.clusterSpots = null;
+      window.selectedClusterId = null;
+      window.selectedDominantCellType = null;
+      window.topicTypes = null;
+      window.currentCARDProportionOverlay = null;
+      window.spotColorMode = "Discrete";
+
+      buildClusterLegend([], "");
+      await refreshTissueSpotOverlay();
+      updateGraphGroupDropdown();
+      updateChatContextStatus();
+    });
+
+    document.getElementById("btnExportROIDeconvolution").addEventListener("click", function() {
+      var jobId = window.roiDeconvolutionJobID;
+      if (!jobId) {
+        alert("Run within-ROI deconvolution first.");
+        return;
+      }
+
+      var a = document.createElement("a");
+      a.href = PYTHON_API + "/export_CARD_results/" + encodeURIComponent(jobId);
+      a.download = window.roiDeconvolutionLabel + "_card_deconvolution.csv";
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+    });
+
+    document.getElementById("btnExportROIDeconvolutionImage").addEventListener("click", function() {
+      if (!window.roiDeconvolutionSpots) {
+        alert("Run within-ROI deconvolution first.");
+        return;
+      }
+
+      document.getElementById("btnExportTissuePlot").click();
     });
 
 
@@ -6076,6 +6334,7 @@
       }
 
       clearROIFocusState();
+      clearROIDeconvolutionFocusState();
 
       window.clusterSpots = window.seuratClusterSpots;
       window.topicTypes = null;
@@ -6183,6 +6442,7 @@
       }
 
       clearROIFocusState();
+      clearROIDeconvolutionFocusState();
 
       window.clusterSpots = window.banksyClusterSpots;
       window.topicTypes = null;
@@ -6662,6 +6922,9 @@
               alert('Invalid response: missing CARD spots');
               return;
           }
+
+          clearROIFocusState();
+          clearROIDeconvolutionFocusState();
 
           window.currentCARDJobID = deconvolveData.job_id;
           window.topicTypes = topicTypes;

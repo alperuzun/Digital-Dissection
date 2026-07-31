@@ -30,7 +30,6 @@ MARKER_LIST_PATH_CELLTAXONOMY_LUNG = os.environ.get("MARKER_LIST_PATH_CELLTAXONO
 MARKER_LIST_PATH_CELLTAXONOMY_LIVER = os.environ.get("MARKER_LIST_PATH_CELLTAXONOMY_LIVER")
 MARKER_LIST_PATH_CELLTAXONOMY_COLON = os.environ.get("MARKER_LIST_PATH_CELLTAXONOMY_COLON")
 MARKER_LIST_PATH_CELLTAXONOMY_BRAIN = os.environ.get("MARKER_LIST_PATH_CELLTAXONOMY_BRAIN")
-MARKER_LIST_PATH_CELLTAXONOMY_KIDNEY = os.environ.get("MARKER_LIST_PATH_CELLTAXONOMY_KIDNEY")
 MARKER_LIST_PATH_CELLTAXONOMY_BREAST = os.environ.get("MARKER_LIST_PATH_CELLTAXONOMY_BREAST")
 
 MARKER_LIST_PATH_GSEA_C8_LUNG = os.environ.get("MARKER_LIST_PATH_GSEA_C8_LUNG")
@@ -59,7 +58,6 @@ MARKER_LIST_PATHS = {
     ("CellTaxonomy", "Liver"): MARKER_LIST_PATH_CELLTAXONOMY_LIVER,
     ("CellTaxonomy", "Colon"): MARKER_LIST_PATH_CELLTAXONOMY_COLON,
     ("CellTaxonomy", "Brain"): MARKER_LIST_PATH_CELLTAXONOMY_BRAIN,
-    ("CellTaxonomy", "Kidney"): MARKER_LIST_PATH_CELLTAXONOMY_KIDNEY,
     ("CellTaxonomy", "Breast"): MARKER_LIST_PATH_CELLTAXONOMY_BREAST,
     ("GSEA", "Lung"): MARKER_LIST_PATH_GSEA_C8_LUNG,
     ("GSEA", "Liver"): MARKER_LIST_PATH_GSEA_C8_LIVER,
@@ -104,8 +102,43 @@ def monitor_card_r_progress(job_id, progress_path, stop_event):
         time.sleep(1)
 
 
-def write_card_inputs(job_dir, min_count_gene):
+def write_card_inputs(job_dir, min_count_gene, requested_barcodes=None):
     sparse_mat = csc_matrix(state.gene_matrix)
+    selected_barcodes = list(state.barcode_list)
+
+    if requested_barcodes:
+        requested_set = {
+            norm_barcode(barcode)
+            for barcode in requested_barcodes
+        }
+
+        selected_indices = [
+            index
+            for index, barcode in enumerate(state.barcode_list)
+            if norm_barcode(barcode) in requested_set
+        ]
+
+        if not selected_indices:
+            raise ValueError("No ROI barcodes matched the expression matrix.")
+
+        selected_barcodes = [
+            state.barcode_list[index]
+            for index in selected_indices
+        ]
+
+        sparse_mat = sparse_mat[:, selected_indices]
+
+    selected_set = {
+        norm_barcode(barcode)
+        for barcode in selected_barcodes
+    }
+    selected_coords = state.coords_df[
+        state.coords_df["barcode"]
+        .astype(str)
+        .map(norm_barcode)
+        .isin(selected_set)
+    ].copy()
+
     gene_counts = np.asarray(sparse_mat.sum(axis=1)).ravel()
     gene_keep = np.where(gene_counts >= min_count_gene)[0]
     if gene_keep.size == 0:
@@ -124,14 +157,10 @@ def write_card_inputs(job_dir, min_count_gene):
             gene = state.gene_names[gene_idx]
             f.write(f"{gene}\t{gene}\n")
     with open(barcodes_path, "w") as f:
-        for barcode in state.barcode_list:
+        for barcode in selected_barcodes:
             f.write(barcode + "\n")
 
-    kept = set(norm_barcode(barcode) for barcode in state.barcode_list)
-    coords_df = state.coords_df[
-        state.coords_df["barcode"].astype(str).apply(norm_barcode).isin(kept)
-    ]
-    coords_df[["barcode", "x", "y"]].to_csv(coords_path, index=False)
+    selected_coords[["barcode", "x", "y"]].to_csv(coords_path, index=False)
 
     return mtx_path, genes_path, barcodes_path, coords_path
 
@@ -207,7 +236,11 @@ def run_CARD_job(job_id, data):
         min_count_gene = float(data.get("min_count_gene") or 100)
 
         set_card_job(job_id, progress=15, stage="Filtering genes")
-        mtx_path, genes_path, barcodes_path, coords_path = write_card_inputs(job_dir, min_count_gene)
+        mtx_path, genes_path, barcodes_path, coords_path = write_card_inputs(
+            job_dir,
+            min_count_gene,
+            requested_barcodes=data.get("barcodes"),
+        )
 
         set_card_job(job_id, progress=30, stage="Writing filtered matrix")
         payload = build_card_payload(

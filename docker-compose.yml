@@ -31,7 +31,6 @@ services:
     - MARKER_LIST_PATH_CELLTAXONOMY_LIVER=/opt/markers/CellTaxonomy/CellTaxonomy_markerList_Liver.RData
     - MARKER_LIST_PATH_CELLTAXONOMY_COLON=/opt/markers/CellTaxonomy/CellTaxonomy_markerList_Colon.RData
     - MARKER_LIST_PATH_CELLTAXONOMY_BRAIN=/opt/markers/CellTaxonomy/CellTaxonomy_markerList_Brain.RData
-    - MARKER_LIST_PATH_CELLTAXONOMY_KIDNEY=/opt/markers/CellTaxonomy/CellTaxonomy_markerList_Kidney.RData
     - MARKER_LIST_PATH_CELLTAXONOMY_BREAST=/opt/markers/CellTaxonomy/CellTaxonomy_markerList_Breast.RData
     - MARKER_LIST_PATH_GSEA_C8_LUNG=/opt/markers/GSEAc8/GSEA_c8_markerList_Lung.RData
     - MARKER_LIST_PATH_GSEA_C8_LIVER=/opt/markers/GSEAc8/GSEA_c8_markerList_Liver.RData
