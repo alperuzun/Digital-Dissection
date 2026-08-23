@@ -70,7 +70,7 @@ BiocManager::install(version = "3.19", ask = FALSE, update = FALSE)
 
 options(repos = BiocManager::repositories(site_repository = cran))
 
-targets <- c("plumber", "jsonlite", "hdf5r", "Matrix", "remotes", "SeuratObject", "Seurat", "leidenAlg", "mclust", "magick", "NMF", "Biobase", "SummarizedExperiment", "SingleCellExperiment", "Banksy"
+targets <- c("plumber", "jsonlite", "hdf5r", "Matrix", "remotes", "SeuratObject", "Seurat", "leidenAlg", "mclust", "magick", "NMF", "msigdbr", "Biobase", "SummarizedExperiment", "SingleCellExperiment", "Banksy", "fgsea"
 )
 for (attempt in seq_len(4)) {
   missing <- setdiff(targets, rownames(installed.packages()))
@@ -92,10 +92,12 @@ stopifnot(requireNamespace("leidenAlg", quietly = TRUE))
 stopifnot(requireNamespace("mclust", quietly = TRUE))
 stopifnot(requireNamespace("magick", quietly = TRUE))
 stopifnot(requireNamespace("NMF", quietly = TRUE))
+stopifnot(requireNamespace("msigdbr", quietly = TRUE))
 stopifnot(requireNamespace("Biobase", quietly = TRUE))
 stopifnot(requireNamespace("SummarizedExperiment", quietly = TRUE))
 stopifnot(requireNamespace("SingleCellExperiment", quietly = TRUE))
 stopifnot(requireNamespace("Banksy", quietly = TRUE))
+stopifnot(requireNamespace("fgsea", quietly = TRUE))
 
 
 remotes::install_github(
@@ -114,7 +116,7 @@ remotes::install_github(
 stopifnot(requireNamespace("MuSiC", quietly = TRUE))
 
 required <- c(
-  "plumber", "jsonlite", "hdf5r", "Matrix", "remotes", "BiocManager", "SeuratObject", "Seurat", "leidenAlg", "mclust", "magick", "NMF", "Biobase", "SummarizedExperiment", "SingleCellExperiment", "Banksy", "CARD", "MuSiC"
+  "plumber", "jsonlite", "hdf5r", "Matrix", "remotes", "BiocManager", "SeuratObject", "Seurat", "leidenAlg", "mclust", "magick", "NMF", "msigdbr", "Biobase", "SummarizedExperiment", "SingleCellExperiment", "Banksy", "fgsea", "CARD", "MuSiC"
 )
 for (pkg in required) {
   if (!requireNamespace(pkg, quietly = TRUE)) {

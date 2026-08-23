@@ -14,6 +14,7 @@ METHOD_ROUTE_MODULES = [
     "methods.cluster_seurat",
     "methods.cluster_banksy",
     "methods.deconv_card",
+    "methods.pathway_enrichment",
     "methods.ppi_proteinarium",
     "methods.drug_repurposing",
     "methods.chat",

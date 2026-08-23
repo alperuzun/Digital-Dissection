@@ -1032,9 +1032,11 @@
       position: absolute;
       top: 100%;
       left: 0;
+      z-index: 20;
       background: #fff;
       border: 1px solid #ccc;
       border-radius: 6px;
+      padding: 0.5rem;
     }
 
     .checkbox-dropdown label {
@@ -1193,6 +1195,45 @@
   window.spotCache = null;
   // Differential Expression
   window.DEmaxCellsPerGroup = 10000;
+  // Pathway Enrichment
+  window.lastPathwayEnrichmentResult = null;
+  window.deDisplayMode = "top";
+  window.deResultPage = 0;
+  window.deResultPageSize = 100;
+  window.MSIGDB_COLLECTIONS = [
+    {value: "H", label: "H — Hallmark", subcollections: []},
+    {value: "C1", label: "C1 — Positional gene sets", subcollections: []},
+    {value: "C2", label: "C2 — Curated gene sets", subcollections: [
+      {value: "CGP", label: "Chemical and Genetic Perturbations"},
+      {value: "CP:BIOCARTA", label: "BioCarta Pathways"},
+      {value: "CP:KEGG", label: "KEGG Pathways"},
+      {value: "CP:PID", label: "PID Pathways"},
+      {value: "CP:REACTOME", label: "Reactome Pathways"},
+      {value: "CP:WIKIPATHWAYS", label: "WikiPathways"}
+    ]},
+    {value: "C3", label: "C3 — Regulatory target gene sets", subcollections: [
+      {value: "MIR:MIRDB", label: "miRDB Targets"},
+      {value: "MIR:MIR_LEGACY", label: "Legacy miRNA Targets"},
+      {value: "TFT:GTRD", label: "GTRD Transcription Factor Targets"},
+      {value: "TFT:TFT_LEGACY", label: "Legacy Transcription Factor Targets"}
+    ]},
+    {value: "C4", label: "C4 — Computational gene sets", subcollections: [
+      {value: "CGN", label: "Cancer Gene Neighborhoods"},
+      {value: "CM", label: "Cancer Modules"}
+    ]},
+    {value: "C5", label: "C5 — Ontology gene sets", subcollections: [
+      {value: "GO:BP", label: "GO Biological Process"},
+      {value: "GO:CC", label: "GO Cellular Component"},
+      {value: "GO:MF", label: "GO Molecular Function"},
+      {value: "HPO", label: "Human Phenotype Ontology"}
+    ]},
+    {value: "C6", label: "C6 — Oncogenic signatures", subcollections: []},
+    {value: "C7", label: "C7 — Immunologic signatures", subcollections: [
+      {value: "IMMUNESIGDB", label: "ImmuneSigDB"},
+      {value: "VAX", label: "Vaccine Response"}
+    ]},
+    {value: "C8", label: "C8 — Cell-type signatures", subcollections: []}
+  ];
 </script>
 
 <body>
@@ -1604,9 +1645,38 @@
                 <input type="number" id="spnDETopN" value="50" min="1" style="width: 80px;" />
               </div>
               <div>
+                <label for="cmbDEDisplay" style="font-size: 0.75rem;">
+                  Display
+                </label>
+                <select id="cmbDEDisplay" style="width: 120px;">
+                  <option value="top">Top N preview</option>
+                  <option value="full">Full result</option>
+                </select>
+              </div>
+              <div>
                 <label for="spnDECap">Max spots per group</label>
                 <input type="number" id="spnDECap" value="10000" style="width: 100px;" />
               </div>
+
+              <div style="position: relative;">
+                <button type="button" id="btnDEFilterOptions">
+                  Gene Filter options
+                </button>
+              
+                <div
+                  id="deFilterCheckboxDropdown"
+                  class="checkbox-dropdown"
+                  style="display: none;"
+                >
+                  <label><input type="checkbox" id="filterMTDE" /> Filter Mitochondrial Genes (MT-)</label>
+                  <label><input type="checkbox" id="filterRibosomalDE" /> Filter Ribosomal Genes (RPS/RPL)</label>
+                  <label><input type="checkbox" id="filterLINCDE" /> Filter Long Intergenic Non-Coding RNA Genes (LINC)</label>
+                  <label><input type="checkbox" id="filterLOCDE" /> Filter Placeholder (Uncharacterized) Genes (LOC)</label>
+                  <label><input type="checkbox" id="filterORFDE" /> Filter Open Reading Frame Genes (ORF)</label>
+                  <label><input type="checkbox" id="filtermiRNADE" /> Filter MicroRNA Genes (MIR)</label>
+                </div>
+              </div>
+
               <button type="button" id="btnRunDE">Run Differential Expression</button>
               <span id="deStatus" class="step-status"></span>
             </div>
@@ -1635,6 +1705,105 @@
                 </thead>
                 <tbody id="deResultBody">
                   <tr><td colspan="7" style="padding: 8px; color: #777;">Run differential expression to see results.</td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div id="dePagination"
+                style="display: none; align-items: center; gap: 0.5rem; margin-top: 0.5rem;">
+
+              <button type="button" id="btnDEPrevious">
+                Previous
+              </button>
+
+              <span id="dePageStatus" class="step-status"></span>
+
+              <button type="button" id="btnDENext">
+                Next
+              </button>
+            </div>
+
+          </div>
+
+          <!-- Pathway Enrichment -->
+          <div id="pathwayEnrichmentPanel"
+              class="viz-column"
+              style="display: none; margin-bottom: 1rem;">
+
+            <h3 style="margin-top: 0;">Pathway Enrichment</h3>
+
+            <p class="hint" style="font-size: 0.7rem; color: #555; margin: 0 0 0.75rem;">
+              Run differential expression first. GSEA uses the full ranked gene list.
+            </p>
+
+            <div style="display: flex; align-items: flex-end; gap: 0.75rem; flex-wrap: wrap;">
+              <div>
+                <label for="cmbPathwayCollection" style="font-size: 0.75rem;">
+                  Collection
+                </label>
+                <select id="cmbPathwayCollection" style="width: 240px;"></select>
+              </div>
+
+              <div>
+                <label for="cmbPathwaySubcollection" style="font-size: 0.75rem;">
+                  Subcollection
+                </label>
+                <select id="cmbPathwaySubcollection" style="width: 240px;"></select>
+              </div>
+
+              <div>
+                <label for="spnPathwayMinSize" style="font-size: 0.75rem;">
+                  Minimum genes
+                </label>
+                <input
+                  type="number"
+                  id="spnPathwayMinSize"
+                  value="15"
+                  min="1"
+                  style="width: 90px;"
+                />
+              </div>
+              
+              <div>
+                <label for="spnPathwayMaxSize" style="font-size: 0.75rem;">
+                  Maximum genes
+                </label>
+                <input
+                  type="number"
+                  id="spnPathwayMaxSize"
+                  value="500"
+                  min="1"
+                  style="width: 90px;"
+                />
+              </div>
+
+              <button type="button" id="btnRunPathwayEnrichment" disabled>
+                Run GSEA
+              </button>
+
+              <span id="pathwayStatus" class="step-status"></span>
+            </div>
+
+            <div style="max-height: 320px; overflow: auto; border: 1px solid #ddd; margin-top: 0.75rem;">
+              <table style="width: 100%; border-collapse: collapse; font-size: 11px;">
+                <thead>
+                  <tr>
+                    <th>Pathway</th>
+                    <th>NES</th>
+                    <th>ES</th>
+                    <th>p-value</th>
+                    <th>Adj. p-value</th>
+                    <th>log2 error</th>
+                    <th>Size</th>
+                    <th>Leading edge</th>
+                  </tr>
+                </thead>
+                <tbody id="pathwayResultBody">
+                  <tr>
+                    <td colspan="8" style="padding: 8px; color: #777;">
+                      Run differential expression, then run GSEA.
+                    </td>
+                  </tr>
                 </tbody>
               </table>
             </div>
@@ -1710,6 +1879,7 @@
               <button type="button" id="btnExportGeneLookupTable">Export Gene Lookup Table (CSV)</button>
               <button type="button" id="btnExportTissueImages">Export ROI Tissue Image(s)</button>
               <button type="button" id="btnExportDE">Export DE Table (CSV)</button>
+              <button type="button" id="btnExportPathwayResults" style="display: none;">Export GSEA Results (CSV)</button>
             </div>
           </div>
 
@@ -2493,16 +2663,27 @@
       var hasCARD = (config.deconvolution_options || []).some(function(method) {
         return method.value == "CARD";
       });
+      var hasPathwayEnrichment = enabledMethods.indexOf("pathway_enrichment") !== -1;
 
       var roiClusterContainer = document.getElementById("withinROIClustering");
       var roiSeuratButton = document.getElementById("btnRunSeuratROI");
       var roiBanksyButton = document.getElementById("btnRunBanksyROI");
       var roiDeconvolutionContainer = document.getElementById("withinROIDeconvolution");
+      var pathwayEnrichmentPanel = document.getElementById("pathwayEnrichmentPanel");
+      var pathwayExportButton = document.getElementById("btnExportPathwayResults");
 
       roiSeuratButton.style.display = hasSeurat ? "" : "none";
       roiBanksyButton.style.display = hasBanksy ? "" : "none";
       roiClusterContainer.style.display = (hasSeurat || hasBanksy) ? "" : "none";
       roiDeconvolutionContainer.style.display = hasCARD ? "" : "none";
+
+      if (pathwayEnrichmentPanel) {
+        pathwayEnrichmentPanel.style.display = hasPathwayEnrichment ? "" : "none";
+      }
+
+      if (pathwayExportButton) {
+        pathwayExportButton.style.display = hasPathwayEnrichment ? "" : "none";
+      }
 
       var clusterSelect = document.getElementById('cmbCluster');
       if (clusterSelect && clusterSelect.value) {
@@ -3929,8 +4110,117 @@
       document.getElementById("btnExportTissuePlot").click();
     });
 
+    // Pathway Enrichment Analysis
+    function populatePathwayCollections() {
+      var collectionSelect = document.getElementById("cmbPathwayCollection");
+
+      collectionSelect.innerHTML = "";
+
+      for (var i = 0; i < window.MSIGDB_COLLECTIONS.length; i++) {
+        var collection = window.MSIGDB_COLLECTIONS[i];
+        collectionSelect.add(new Option(collection.label, collection.value));
+      }
+
+      collectionSelect.value = "H";
+      populatePathwaySubcollections();
+    }
+
+
+    function populatePathwaySubcollections() {
+      var collectionValue =
+        document.getElementById("cmbPathwayCollection").value;
+
+      var subcollectionSelect =
+        document.getElementById("cmbPathwaySubcollection");
+
+      var collection = window.MSIGDB_COLLECTIONS.find(function(item) {
+        return item.value == collectionValue;
+      });
+
+      var subcollections = collection ? collection.subcollections : [];
+
+      subcollectionSelect.innerHTML = "";
+      subcollectionSelect.add(new Option("All subcollections", ""));
+
+      for (var i = 0; i < subcollections.length; i++) {
+        var subcollection = subcollections[i];
+
+        subcollectionSelect.add(
+          new Option(subcollection.label, subcollection.value)
+        );
+      }
+
+      subcollectionSelect.disabled = subcollections.length == 0;
+    }
+
+    function showPathwayResults(data) {
+      var resultBody = document.getElementById("pathwayResultBody");
+      var resultRows = data.results;
+
+      if (!resultRows || resultRows.length == 0) {
+        resultBody.innerHTML = '<tr><td colspan="8" style="padding: 8px; color: #777;">No enriched pathways were returned.</td></tr>';
+        return;
+      }
+
+      var displayRows = resultRows.slice(0, 100);
+      var tableRows = [];
+
+      for (var i = 0; i < displayRows.length; i++) {
+        var row = displayRows[i];
+        var leadingEdge = row.leadingEdge || [];
+
+        if (!Array.isArray(leadingEdge)) {
+          leadingEdge = [leadingEdge];
+        }
+
+        tableRows.push(
+          "<tr>" +
+            "<td style='padding:6px 8px;border-bottom:1px solid #eee;text-align:left;'>" + row.pathway + "</td>" +
+            "<td style='padding:6px 8px;border-bottom:1px solid #eee;text-align:right;'>" + row.NES + "</td>" +
+            "<td style='padding:6px 8px;border-bottom:1px solid #eee;text-align:right;'>" + row.ES + "</td>" +
+            "<td style='padding:6px 8px;border-bottom:1px solid #eee;text-align:right;'>" + row.pval + "</td>" +
+            "<td style='padding:6px 8px;border-bottom:1px solid #eee;text-align:right;'>" + row.padj + "</td>" +
+            "<td style='padding:6px 8px;border-bottom:1px solid #eee;text-align:right;'>" + row.log2err + "</td>" +
+            "<td style='padding:6px 8px;border-bottom:1px solid #eee;text-align:right;'>" + row.size + "</td>" +
+            "<td style='padding:6px 8px;border-bottom:1px solid #eee;text-align:left;'>" +
+              "<div style='width:260px;max-height:42px;overflow:auto;line-height:1.35;white-space:normal;'>" +
+                leadingEdge.join(", ") +
+              "</div>" +
+            "</td>" +
+          "</tr>"
+        );
+      }
+
+      resultBody.innerHTML = tableRows.join("");
+    }
+
+    function clearPathwayResults(message) {
+      window.lastPathwayEnrichmentResult = null;
+
+      document.getElementById("pathwayStatus").textContent = "";
+      document.getElementById("pathwayResultBody").innerHTML =
+        '<tr><td colspan="8" style="padding: 8px; color: #777;">' +
+        message +
+        "</td></tr>";
+    }
 
     // Filter prefixes
+
+    function getFilteredGenePrefixesDE() {
+      var prefixes = [];
+      if (document.getElementById("filterMTDE").checked) prefixes.push("MT-");
+      if (document.getElementById("filterRibosomalDE").checked) {
+        prefixes.push("RPS");
+        prefixes.push("RPL");
+      }
+
+      if (document.getElementById("filterLINCDE").checked) prefixes.push("LINC");
+      if (document.getElementById("filterLOCDE").checked) prefixes.push("LOC");
+      if (document.getElementById("filterORFDE").checked) prefixes.push("ORF");
+      if (document.getElementById("filtermiRNADE").checked) prefixes.push("MIR");
+      return prefixes;
+    }
+
     function getFilteredGenePrefixesGraphs() {
       var prefixes = [];
       if (document.getElementById("filterMTGraph").checked) prefixes.push("MT-");
@@ -4587,6 +4877,9 @@
       window.spotCache = null;
       clearQCMetricOverlay();
       updateFileUploadButtons();
+      window.lastDifferentialExpressionResult = null;
+      clearPathwayResults("Run GSEA after differential expression completes.");
+      document.getElementById("btnRunPathwayEnrichment").disabled = true;
     });
 
     document.getElementById("btnSelect10xBarcodes").addEventListener("click", function() {
@@ -5887,15 +6180,46 @@
 
     function showDEResults(data) {
       var resultBody = document.getElementById("deResultBody");
-      var resultRows = data.results;
+      var pagination = document.getElementById("dePagination");
+      var pageStatus = document.getElementById("dePageStatus");
+      
+      var fullMode = document.getElementById("cmbDEDisplay").value == "full";
+      var resultRows = fullMode ? data.all_results : data.results;
+
       if (!resultRows || resultRows.length == 0) {
         resultBody.innerHTML = '<tr><td colspan="7" style="padding: 8px; color: #777;">No differential genes returned.</td></tr>';
+        
+        pagination.style.display = "none";
         return;
       }
 
+      var displayRows = resultRows;
+
+      if (fullMode) {
+        var pageSize = window.deResultPageSize;
+        var pageCount = Math.ceil(resultRows.length / pageSize);
+
+        if (window.deResultPage >= pageCount) {
+          window.deResultPage = pageCount - 1;
+        }
+
+        var startIndex = window.deResultPage * pageSize;
+        var endIndex = startIndex + pageSize;
+
+        displayRows = resultRows.slice(startIndex, endIndex);
+
+        pagination.style.display = "flex";
+        pageStatus.textContent = "Page " + (window.deResultPage + 1) + " of " + pageCount;
+        
+        document.getElementById("btnDEPrevious").disabled = window.deResultPage == 0;
+        document.getElementById("btnDENext").disabled = window.deResultPage >= pageCount - 1;
+      } else {
+        pagination.style.display = "none";
+      }
+
       var tableRows = [];
-      for (var i = 0; i < resultRows.length; i++) {
-        var row = resultRows[i];
+      for (var i = 0; i < displayRows.length; i++) {
+        var row = displayRows[i];
         tableRows.push(
           "<tr>" +
             "<td style='padding:6px 8px;border-bottom:1px solid #eee;text-align:left;'>" + row.gene + "</td>" +
@@ -5911,6 +6235,27 @@
       resultBody.innerHTML = tableRows.join("");
     }
 
+    document.getElementById("cmbDEDisplay").addEventListener("change", function() {
+      window.deDisplayMode = this.value;
+      window.deResultPage = 0;
+
+      if (window.lastDifferentialExpressionResult) {
+        showDEResults(window.lastDifferentialExpressionResult);
+      }
+    });
+
+    document.getElementById("btnDEPrevious").addEventListener("click", function() {
+      if (window.deResultPage > 0) {
+        window.deResultPage -= 1;
+        showDEResults(window.lastDifferentialExpressionResult);
+      }
+    });
+
+    document.getElementById("btnDENext").addEventListener("click", function() {
+      window.deResultPage += 1;
+      showDEResults(window.lastDifferentialExpressionResult);
+    });
+
     document.getElementById("btnRunDE").addEventListener("click", async function() {
       var mode = document.getElementById("cmbDEMode").value;
       var selectedRois = getSelectedROIsForDE();
@@ -5919,6 +6264,7 @@
         topNGenes = 50;
       }
 
+      var filteredGenePrefixes = getFilteredGenePrefixesDE();
       var groupABarcodes = [];
       var groupBBarcodes = [];
       var groupALabel = "";
@@ -5976,6 +6322,9 @@
       window.DEmaxCellsPerGroup = parseInt(document.getElementById("spnDECap").value, 10);
       window.seed = parseInt(document.getElementById("spnSeed").value, 10);
 
+      clearPathwayResults("Run GSEA after differential expression completes.");
+      document.getElementById("btnRunPathwayEnrichment").disabled = true;
+
       var statusEl = document.getElementById("deStatus");
       statusEl.textContent = "Running differential expression...";
       var finishTiming = startRuntimeTimer("differential_expression", {
@@ -5983,6 +6332,7 @@
         top_n_genes: topNGenes,
         random_seed: window.seed,
         max_cells_per_group: window.DEmaxCellsPerGroup,
+        filtered_gene_prefixes: filteredGenePrefixes,
         group_a_label: groupALabel,
         group_b_label: groupBLabel
       });
@@ -5995,6 +6345,7 @@
             group_b_barcodes: groupBBarcodes,
             group_a_label: groupALabel,
             group_b_label: groupBLabel,
+            filtered_gene_prefixes: filteredGenePrefixes,
             top_n_genes: topNGenes,
             random_seed: window.seed,
             max_cells_per_group: window.DEmaxCellsPerGroup
@@ -6010,6 +6361,8 @@
 
         window.lastDifferentialExpressionResult = data;
         showDEResults(data);
+
+        document.getElementById("btnRunPathwayEnrichment").disabled = false;
 
         var statusText = "";
         if (data.de_subsampled) {
@@ -6067,13 +6420,162 @@
       a.click();
     });
 
+    document.getElementById("btnExportPathwayResults").addEventListener("click", function() {
+      var data = window.lastPathwayEnrichmentResult;
+
+      if (!data || !data.results || data.results.length == 0) {
+        alert("Run pathway enrichment first.");
+        return;
+      }
+
+      var rows = [
+        "pathway,NES,ES,pval,padj,log2err,size,leadingEdge"
+      ];
+
+      for (var i = 0; i < data.results.length; i++) {
+        var row = data.results[i];
+        var leadingEdge = row.leadingEdge || [];
+
+        if (!Array.isArray(leadingEdge)) {
+          leadingEdge = [leadingEdge];
+        }
+
+        rows.push([
+          row.pathway,
+          row.NES,
+          row.ES,
+          row.pval,
+          row.padj,
+          row.log2err,
+          row.size,
+          leadingEdge.join("|")
+        ].join(","));
+      }
+
+      var blob = new Blob([rows.join("\n")], {type: "text/csv"});
+      var downloadUrl = URL.createObjectURL(blob);
+      var link = document.createElement("a");
+
+      link.href = downloadUrl;
+      link.download = "pathway_enrichment_results.csv";
+      link.click();
+
+      URL.revokeObjectURL(downloadUrl);
+    });
+
     document.getElementById("cmbDEMode").addEventListener("change", function() {
       updateDEModeDisplay();
     });
 
     updateDEModeDisplay();
 
-    // Graph Filter options
+    document.getElementById("cmbPathwayCollection").addEventListener("change", populatePathwaySubcollections);
+
+    populatePathwayCollections();
+
+    document.getElementById("btnRunPathwayEnrichment").addEventListener("click", async function() {
+      var deData = window.lastDifferentialExpressionResult;
+      var statusEl = document.getElementById("pathwayStatus");
+
+      if (!deData || !deData.all_results || deData.all_results.length == 0) {
+        alert("Run differential expression first.");
+        return;
+      }
+
+      var rankedGenes = [];
+
+      for (var i = 0; i < deData.all_results.length; i++) {
+        var row = deData.all_results[i];
+
+        if (row.gene && isFinite(Number(row.statistic))) {
+          rankedGenes.push({
+            gene: row.gene,
+            statistic: Number(row.statistic)
+          });
+        }
+      }
+
+      var collection = document.getElementById("cmbPathwayCollection").value;
+      var subcollection = document.getElementById("cmbPathwaySubcollection").value;
+      var minPathwaySize = parseInt(document.getElementById("spnPathwayMinSize").value,10);
+      var maxPathwaySize = parseInt(document.getElementById("spnPathwayMaxSize").value,10);
+
+      if (
+        isNaN(minPathwaySize) ||
+        isNaN(maxPathwaySize) ||
+        minPathwaySize < 1 ||
+        maxPathwaySize < 1
+      ) {
+        alert("Minimum and maximum pathway sizes must be positive numbers.");
+        return;
+      }
+
+      if (minPathwaySize > maxPathwaySize) {
+        alert("Minimum pathway size cannot be greater than maximum pathway size.");
+        return;
+      }
+
+      clearPathwayResults("Running GSEA...");
+      statusEl.textContent = "Running GSEA...";
+
+      try {
+        var response = await fetch(PYTHON_API + "/pathway_enrichment", {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({
+            ranked_genes: rankedGenes,
+            collection: collection,
+            subcollection: subcollection || null,
+            random_seed: window.seed,
+            min_size: minPathwaySize,
+            max_size: maxPathwaySize
+          })
+        });
+
+        var data = await response.json();
+
+        if (!response.ok || data.error) {
+          alert(data.error || "Pathway enrichment failed.");
+          statusEl.textContent = "GSEA failed.";
+          return;
+        }
+
+        window.lastPathwayEnrichmentResult = data;
+        showPathwayResults(data);
+
+        statusEl.textContent =
+          data.pathways_tested + " pathways tested; MSigDB " +
+          data.database_version;
+
+        if (data.results && data.results.length > 100) {
+          statusEl.textContent += "; showing first 100";
+        }
+
+      } catch (err) {
+        statusEl.textContent = "GSEA failed.";
+        alert("Pathway enrichment error: " + (err.message || err));
+      }
+    });
+
+    // Differential-expression gene filter options
+    document.getElementById('btnDEFilterOptions').addEventListener('click', function(event) {
+      event.stopPropagation();
+      if (document.getElementById('deFilterCheckboxDropdown').style.display == 'block') {
+        document.getElementById('deFilterCheckboxDropdown').style.display = 'none';
+      } else {
+        document.getElementById('deFilterCheckboxDropdown').style.display = 'block';
+      }
+    });
+
+    document.addEventListener('click', function() {
+      document.getElementById('deFilterCheckboxDropdown').style.display = 'none';
+    });
+
+    document.getElementById('deFilterCheckboxDropdown').addEventListener('click', function(event) {
+      event.stopPropagation();
+    });
+
+    // Graph gene filter options
     document.getElementById('btnGraphFilterOptions').addEventListener('click', function(event) {
       event.stopPropagation();
       if (document.getElementById('graphFilterCheckboxDropdown').style.display == 'block') {

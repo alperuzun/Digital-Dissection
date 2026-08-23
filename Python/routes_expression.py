@@ -210,6 +210,7 @@ def differential_expression():
     group_a_label = data.get("group_a_label", "Group A")
     group_b_label = data.get("group_b_label", "Group B")
     top_n_genes = data.get("top_n_genes", 50)
+    filtered_gene_prefixes = data.get("filtered_gene_prefixes", [])
     if top_n_genes is None:
         top_n_genes = 50
     top_n_genes = int(top_n_genes)
@@ -237,13 +238,14 @@ def differential_expression():
     if len(group_b_columns_without_overlap) == 0:
         return jsonify({"error": "Group B only contains spots that are already in Group A."}), 400
 
-    results, de_metadata = compute_de_between_two_groups(
+    results, all_results, de_metadata = compute_de_between_two_groups(
         group_a_columns,
         group_b_columns_without_overlap,
         top_n_genes,
         max_cells_per_group=max_cells_per_group,
         random_seed=random_seed,
         return_metadata=True,
+        filtered_gene_prefixes=filtered_gene_prefixes,
     )
     
     return jsonify(
@@ -260,6 +262,7 @@ def differential_expression():
             "max_cells_per_group": de_metadata["max_cells_per_group"],
             "random_seed": de_metadata["random_seed"],
             "results": results,
+            "all_results": all_results,
         }
     )
 

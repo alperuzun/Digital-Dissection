@@ -385,6 +385,42 @@ methods:
       memory: 16
       build_time: 6
 
+  - id: pathway_enrichment
+    task: enrichment
+    label: Pathway enrichment
+    description: Offline human pathway enrichment using fgsea and MSigDB gene sets.
+
+    code:
+      python:
+        - Python/methods/pathway_enrichment.py
+      r:
+        - R/methods/pathway_enrichment.R
+
+    routes:
+      python:
+        - method: POST
+          path: /pathway_enrichment
+      r:
+        - method: POST
+          path: /pathway_enrichment
+
+    deps:
+      python: []
+      r_cran:
+        - msigdbr
+      r_bioc:
+        - fgsea
+
+    ui:
+      enabled_tabs:
+        - tab2
+
+    estimates:
+      image: 0.15
+      build_cache: 0.50
+      memory: 2
+      build_time: 5
+
   - id: ppi_proteinarium
     task: ppi
     label: Proteinarium PPI and drug repurposing

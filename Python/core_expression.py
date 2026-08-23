@@ -4,7 +4,7 @@ from typing import Dict, List
 
 import numpy as np
 from scipy.sparse import issparse
-from scipy.stats import false_discovery_control, ranksums
+from scipy.stats import false_discovery_control, mannwhitneyu
 
 from state import norm_barcode, state
 
@@ -99,13 +99,14 @@ def compute_de_between_two_groups(
     *,
     max_cells_per_group: int,
     random_seed: int,
+    filtered_gene_prefixes: List[str] | None = None,
     return_metadata: bool = False) -> List[Dict]:
 
     if state.gene_matrix is None or state.libsize_per_barcode is None:
-        return ([], {}) if return_metadata else []
+        return ([], [], {}) if return_metadata else []
     
     if len(group_a_barcode_idxs) == 0 or len(group_b_barcode_idxs) == 0:
-        return ([], {}) if return_metadata else []
+        return ([], [], {}) if return_metadata else []
 
     count_matrix = state.gene_matrix
     group_a_columns = np.array(group_a_barcode_idxs, dtype=int)
@@ -129,6 +130,16 @@ def compute_de_between_two_groups(
     group_b_gene_sums = as_1d_array(group_b_matrix.sum(axis=1)).astype(float)
     expressed_gene_indices = np.where((group_a_gene_sums + group_b_gene_sums) > 0)[0]
 
+    if filtered_gene_prefixes:
+        expressed_gene_indices = np.array([
+            gene_index
+            for gene_index in expressed_gene_indices
+            if not any(
+                state.gene_names[gene_index].startswith(prefix)
+                for prefix in filtered_gene_prefixes
+            )
+        ], dtype=int)
+
     metadata = {
         "n_group_a_tested": int(len(group_a_columns)),
         "n_group_b_tested": int(len(group_b_columns)),
@@ -139,11 +150,12 @@ def compute_de_between_two_groups(
     }
     
     if len(expressed_gene_indices) == 0:
-        return ([], metadata) if return_metadata else []
+        return ([], [], metadata) if return_metadata else []
 
     number_of_genes = count_matrix.shape[0]
     pvalues = np.ones(number_of_genes)
     log2_fold_change = np.zeros(number_of_genes)
+    rank_statistics = np.zeros(number_of_genes)
 
     group_a_mean_cp10k = np.zeros(number_of_genes)
     group_b_mean_cp10k = np.zeros(number_of_genes)
@@ -169,7 +181,17 @@ def compute_de_between_two_groups(
         log2_fold_change[gene_index] = np.log2(group_a_mean_cp10k[gene_index] + 1.0) - np.log2(group_b_mean_cp10k[gene_index] + 1.0)
         group_a_percent_detected[gene_index] = 100.0 * (group_a_raw > 0).sum() / len(group_a_columns)
         group_b_percent_detected[gene_index] = 100.0 * (group_b_raw > 0).sum() / len(group_b_columns)
-        pvalues[gene_index] = ranksums(group_a_log, group_b_log).pvalue
+        mann_whitney_result = mannwhitneyu(
+            group_a_log,
+            group_b_log,
+            alternative="two-sided",
+            method="asymptotic",
+        )
+        expected_u = len(group_a_log) * len(group_b_log) / 2.0
+
+        rank_statistics[gene_index] = mann_whitney_result.statistic - expected_u
+        pvalues[gene_index] = mann_whitney_result.pvalue
+    
     adjusted_pvalues = np.ones(number_of_genes)
 
     adjusted_pvalues[expressed_gene_indices] = false_discovery_control(
@@ -177,13 +199,15 @@ def compute_de_between_two_groups(
         method="bh"
     )
 
-    gene_order = expressed_gene_indices[np.argsort(adjusted_pvalues[expressed_gene_indices])]
-    top_gene_indices = gene_order[:top_n_genes]
+    gene_order = expressed_gene_indices[
+        np.argsort(adjusted_pvalues[expressed_gene_indices])
+    ]
+    all_results = []
 
-    results = []
-    for gene_index in top_gene_indices:
-        results.append({
+    for gene_index in gene_order:
+        all_results.append({
             "gene": state.gene_names[gene_index],
+            "statistic": float(rank_statistics[gene_index]),
             "log2fc": round(float(log2_fold_change[gene_index]), 3),
             "pval": float(f"{pvalues[gene_index]:.2e}"),
             "pval_adj": float(f"{adjusted_pvalues[gene_index]:.2e}"),
@@ -193,4 +217,9 @@ def compute_de_between_two_groups(
             "pct_group_b": round(float(group_b_percent_detected[gene_index]), 1),
         })
 
-    return (results, metadata) if return_metadata else results
+    results = all_results[:top_n_genes]
+
+    if return_metadata:
+        return results, all_results, metadata
+
+    return results

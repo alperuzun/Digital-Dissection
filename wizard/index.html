@@ -818,6 +818,7 @@
     if (task === 'deconvolution') return 'Deconvolution';
     if (task === 'clustering') return 'Clustering';
     if (task === 'chat') return 'Chat';
+    if (task === 'enrichment') return 'Pathway enrichment';
     return task;
   }
 
@@ -839,6 +840,7 @@
     if (method.id === 'ppi_proteinarium') return 'Proteinarium';
     if (method.id === 'deconv_card') return 'CARD';
     if (method.id === 'chat') return 'AI Chat';
+    if (method.id === 'pathway_enrichment') return 'Pathway enrichment';
     return method.label;
   }
 
