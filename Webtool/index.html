@@ -6393,14 +6393,23 @@
 
     document.getElementById("btnExportDE").addEventListener("click", function() {
       var data = window.lastDifferentialExpressionResult;
-      if (!data || !data.results || data.results.length == 0) {
+      if (!data) {
+        alert("Run differential expression first.");
+        return;
+      }
+
+      var exportRows = (data.all_results && data.all_results.length > 0)
+        ? data.all_results
+        : data.results;
+      
+      if (!exportRows || exportRows.length == 0) {
         alert("Run differential expression first.");
         return;
       }
 
       var rows = ["gene,log2fc,pval,pval_adj,mean_group_a,mean_group_b,pct_group_a,pct_group_b"];
-      for (var i = 0; i < data.results.length; i++) {
-        var row = data.results[i];
+      for (var i = 0; i < exportRows.length; i++) {
+        var row = exportRows[i];
         rows.push([
           row.gene,
           row.log2fc,
