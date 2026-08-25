@@ -2145,6 +2145,7 @@
               <select id="chatProviderSelect" style="width:120px;">
                 <option value="openai">OpenAI</option>
                 <option value="anthropic">Anthropic</option>
+                <option value="gemini">Gemini</option>
               </select>
             </label>
             <label style="font-size:0.75rem; font-weight:normal;">
@@ -8211,7 +8212,16 @@
         {value: 'claude-opus-4-7', label: 'Claude Opus 4.7'},
         {value: 'claude-sonnet-4-6', label: 'Claude Sonnet 4.6'},
         {value: 'claude-haiku-4-5-20251001', label: 'Claude Haiku 4.5'}
+      ],
+      gemini: [
+        {value: 'gemini-3.6-flash', label: 'Gemini 3.6 Flash'},
+        {value: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro'}
       ]
+    };
+    var chatProviderDisplay = {
+      openai: {apiKeyLabel: 'OpenAI API key:', apiKeyPlaceholder: 'sk-...'},
+      anthropic: {apiKeyLabel: 'Anthropic API key:', apiKeyPlaceholder: 'sk-ant-...'},
+      gemini: {apiKeyLabel: 'Gemini API key:', apiKeyPlaceholder: 'AIza...'}
     };
     var chatHistory = [
       {
@@ -8224,7 +8234,7 @@
     var chatModel = 'gpt-5.5';
     var chatHideLabels = false;
     var chatInputValue = '';
-    var chatApiKeys = {openai: '', anthropic: ''};
+    var chatApiKeys = {openai: '', anthropic: '', gemini: ''};
 
     function updateChatProviderDisplay() {
       var modelSelect = document.getElementById('chatModelSelect');
@@ -8232,6 +8242,7 @@
       var apiKeyLabel = document.getElementById('chatApiKeyLabel');
       var apiKeyStatus = document.getElementById('chatApiKeyStatus');
       var models = chatModels[chatProvider] || [];
+      var providerDisplay = chatProviderDisplay[chatProvider];
       var html = '';
 
       for (var i = 0; i < models.length; i++) {
@@ -8242,13 +8253,8 @@
       chatModel = models.length > 0 ? models[0].value : '';
       modelSelect.value = chatModel;
 
-      if (chatProvider === 'anthropic') {
-        apiKeyLabel.textContent = 'Anthropic API key:';
-        apiKeyInput.placeholder = 'sk-ant-...';
-      } else {
-        apiKeyLabel.textContent = 'OpenAI API key:';
-        apiKeyInput.placeholder = 'sk-...';
-      }
+      apiKeyLabel.textContent = providerDisplay.apiKeyLabel;
+      apiKeyInput.placeholder = providerDisplay.apiKeyPlaceholder;
 
       apiKeyInput.value = chatApiKeys[chatProvider] || '';
       apiKeyStatus.textContent = '';

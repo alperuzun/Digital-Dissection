@@ -8,10 +8,12 @@ from typing import Dict, List
 import numpy as np
 from anthropic import Anthropic
 from flask import jsonify, request
+from google import genai
+from google.genai import types
 from openai import OpenAI
 
 from app_ctx import app
-from core_expression import compute_de,compute_expr_from_barcode_idxs
+from core_expression import compute_de, compute_expr_from_barcode_idxs
 from state import norm_barcode, state
 
 
@@ -23,7 +25,8 @@ Instructions:
 
 2. **Identify**: You receive two gene lists:
    - 'top_genes': highest mean expression in the selection (what is abundant).
-   - 'de_markers': differentially expressed genes vs all other spots (what is unique to this selection). These have log2 fold-change and adjusted p-values.
+   - 'de_markers': differentially expressed genes vs all other spots (what is unique to this selection). These pass adjusted p-value <= 0.05 and are ranked by absolute log2 fold-change, with up to 50 upregulated and 50 downregulated genes.
+   Positive log2FC means enriched in the selection; negative log2FC means depleted. Base cell-type identification primarily on positive markers. Never present a negative-log2FC gene as a defining marker of the selected population.
    Use de_markers as primary evidence for cell-type identification. Use top_genes as supporting context. If cluster composition is provided, use it as additional evidence.
 
 3. **Quality Check**: Warn if average genes per spot is very low (<200) or if mitochondrial gene fraction is high.
@@ -33,10 +36,42 @@ Instructions:
    - If identity is ambiguous, suggest checking specific marker genes.
    - If de_markers is empty (global mode), note that DE requires a subset selection.
 
-5. **Format**: Be concise. Use bullet points. Cite genes, log2FC, and p-values as evidence."""
+5. **Format**: Begin with a direct biological characterization, not a gene list. Then provide concise supporting evidence. Use short bullet points and keep the response under 400 words."""
 
 OPENAI_MODELS = ["gpt-5.5", "gpt-5.4", "gpt-5.4-mini"]
 ANTHROPIC_MODELS = ["claude-opus-4-7", "claude-sonnet-4-6", "claude-haiku-4-5-20251001"]
+GEMINI_MODELS = ["gemini-3.6-flash", "gemini-2.5-pro"]
+
+CHAT_PROVIDERS = {
+    "openai": {"label": "OpenAI", "api_key_env": "OPENAI_API_KEY", "models": OPENAI_MODELS},
+    "anthropic": {"label": "Anthropic", "api_key_env": "ANTHROPIC_API_KEY", "models": ANTHROPIC_MODELS},
+    "gemini": {"label": "Gemini", "api_key_env": "GEMINI_API_KEY", "models": GEMINI_MODELS},
+}
+
+CHAT_TOP_GENES_N = 100
+CHAT_DE_MARKERS_N = 100
+CHAT_DE_MAX_ADJ_P = 0.05
+CHAT_DE_MAX_CELLS = 2000
+_chat_context_cache = {"key": None, "value": None}
+
+
+def select_chat_de_markers(de_results: List[Dict]) -> List[Dict]:
+    significant = [
+        marker
+        for marker in de_results
+        if marker["pval_adj"] <= CHAT_DE_MAX_ADJ_P and marker["log2fc"] != 0
+    ]
+    rank_key = lambda marker: (-abs(marker["log2fc"]), marker["pval_adj"])
+    per_direction = CHAT_DE_MARKERS_N // 2
+    upregulated = sorted(
+        (marker for marker in significant if marker["log2fc"] > 0),
+        key=rank_key,
+    )[:per_direction]
+    downregulated = sorted(
+        (marker for marker in significant if marker["log2fc"] < 0),
+        key=rank_key,
+    )[:per_direction]
+    return sorted(upregulated + downregulated, key=rank_key)
 
 
 def build_chat_context(
@@ -65,12 +100,23 @@ def build_chat_context(
     if n_selected == 0:
         return {"error": "No matching barcodes found in selection."}
 
+    chat_de_cap = min(max_cells_per_group, CHAT_DE_MAX_CELLS)
+    cache_key = (
+        id(state.gene_matrix),
+        tuple(barcode_idxs),
+        hide_labels,
+        chat_de_cap,
+        random_seed,
+    )
+    if _chat_context_cache["key"] == cache_key:
+        return _chat_context_cache["value"]
+
     top_genes = []
     result = compute_expr_from_barcode_idxs(barcode_idxs, "mean", "e")
     if result is not None:
         vec_raw, vec_cp10k, vec_log = result
         sort_indices = np.argsort(vec_log)[::-1]
-        sort_indices = sort_indices[:15]
+        sort_indices = sort_indices[:CHAT_TOP_GENES_N]
         for i in sort_indices:
             top_genes.append({"gene": state.gene_names[i], "mean_log_expr": round(float(vec_log[i]), 3)})
 
@@ -95,12 +141,13 @@ def build_chat_context(
 
     de_markers = []
     if n_selected < n_total:
-        de_markers = compute_de(
+        all_de_results = compute_de(
             barcode_idxs,
-            top_n=20,
-            max_cells_per_group=max_cells_per_group,
+            top_n=len(state.gene_names),
+            max_cells_per_group=chat_de_cap,
             random_seed=random_seed,
         )
+        de_markers = select_chat_de_markers(all_de_results)
 
     context = {
         "n_selected": n_selected,
@@ -114,39 +161,30 @@ def build_chat_context(
     if cluster_composition:
         context["cluster_composition"] = cluster_composition
 
+    _chat_context_cache["key"] = cache_key
+    _chat_context_cache["value"] = context
     return context
 
 
-def save_chat_api_key(provider: str, api_key: str) -> None:
-    if provider == "openai":
-        os.environ["OPENAI_API_KEY"] = api_key
-    elif provider == "anthropic":
-        os.environ["ANTHROPIC_API_KEY"] = api_key
-    else:
+def provider_settings(provider: str) -> Dict:
+    settings = CHAT_PROVIDERS.get(provider)
+    if settings is None:
         raise ValueError("Unknown AI provider.")
+    return settings
 
 
-def call_openai(model: str, messages: List[Dict[str, str]]) -> str:
-    if model not in OPENAI_MODELS:
-        raise ValueError("Unsupported OpenAI model.")
+def provider_api_key(provider: str, model: str) -> str:
+    settings = provider_settings(provider)
+    if model not in settings["models"]:
+        raise ValueError(f"Unsupported {settings['label']} model.")
 
-    api_key = os.environ.get("OPENAI_API_KEY")
+    api_key = os.environ.get(settings["api_key_env"])
     if not api_key:
-        raise ValueError("OpenAI API key is not set.")
-
-    client = OpenAI(api_key=api_key)
-    response = client.chat.completions.create(model=model, messages=messages, temperature=0.7, max_tokens=1000)
-    return response.choices[0].message.content
+        raise ValueError(f"{settings['label']} API key is not set.")
+    return api_key
 
 
-def call_anthropic(model: str, messages: List[Dict[str, str]]) -> str:
-    if model not in ANTHROPIC_MODELS:
-        raise ValueError("Unsupported Anthropic model.")
-
-    api_key = os.environ.get("ANTHROPIC_API_KEY")
-    if not api_key:
-        raise ValueError("Anthropic API key is not set.")
-
+def split_system_messages(messages: List[Dict[str, str]]):
     system_parts = []
     chat_messages = []
     for msg in messages:
@@ -156,15 +194,57 @@ def call_anthropic(model: str, messages: List[Dict[str, str]]) -> str:
             chat_messages.append(msg)
     if chat_messages and chat_messages[0]["role"] == "assistant":
         chat_messages = chat_messages[1:]
+    return "\n\n".join(system_parts), chat_messages
 
-    client = Anthropic(api_key=api_key)
+
+def save_chat_api_key(provider: str, api_key: str) -> None:
+    settings = provider_settings(provider)
+    os.environ[settings["api_key_env"]] = api_key
+
+
+def call_openai(model: str, messages: List[Dict[str, str]]) -> str:
+    client = OpenAI(api_key=provider_api_key("openai", model))
+    response = client.chat.completions.create(model=model, messages=messages, temperature=0.7, max_tokens=1000)
+    return response.choices[0].message.content
+
+
+def call_anthropic(model: str, messages: List[Dict[str, str]]) -> str:
+    system_instruction, chat_messages = split_system_messages(messages)
+
+    client = Anthropic(api_key=provider_api_key("anthropic", model))
     response = client.messages.create(
         model=model,
-        system="\n\n".join(system_parts),
+        system=system_instruction,
         messages=chat_messages,
         max_tokens=1000,
     )
     return response.content[0].text
+
+
+def call_gemini(model: str, messages: List[Dict[str, str]]) -> str:
+    system_instruction, chat_messages = split_system_messages(messages)
+    contents = [
+        types.Content(
+            role="model" if msg["role"] == "assistant" else "user",
+            parts=[types.Part.from_text(text=msg["content"])],
+        )
+        for msg in chat_messages
+    ]
+
+    client = genai.Client(api_key=provider_api_key("gemini", model))
+    response = client.models.generate_content(
+        model=model,
+        contents=contents,
+        config=types.GenerateContentConfig(
+            system_instruction=system_instruction,
+            temperature=0.3,
+            max_output_tokens=4096,
+        ),
+    )
+    response_text = response.text
+    if not response_text:
+        raise ValueError("Gemini returned no text response.")
+    return response_text
 
 
 def get_chat_response(provider: str, model: str, messages: List[Dict[str, str]]) -> str:
@@ -172,6 +252,8 @@ def get_chat_response(provider: str, model: str, messages: List[Dict[str, str]])
         return call_openai(model, messages)
     if provider == "anthropic":
         return call_anthropic(model, messages)
+    if provider == "gemini":
+        return call_gemini(model, messages)
     raise ValueError("Unknown AI provider.")
 
 

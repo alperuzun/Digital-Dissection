@@ -343,7 +343,7 @@ def build_service(service_name):
 
     try:
         subprocess.run(
-            ["docker", "compose", "build", "--no-cache", service_name],
+            ["docker", "compose", "build", service_name],
             cwd=ROOT,
             check=True,
         )

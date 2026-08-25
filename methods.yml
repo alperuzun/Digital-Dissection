@@ -487,7 +487,7 @@ methods:
   - id: chat
     task: chat
     label: AI chat exploration
-    description: Conversational AI exploration of your current ROI's top genes using an OpenAI or Anthropic model.
+    description: Conversational AI exploration of your current ROI's top genes using an OpenAI, Anthropic, or Gemini model.
     code:
       python:
         - Python/methods/chat.py
@@ -503,6 +503,7 @@ methods:
       python:
         - openai==2.37.0
         - anthropic==0.102.0
+        - google-genai==2.19.0
     ui:
       enabled_tabs:
         - tab6

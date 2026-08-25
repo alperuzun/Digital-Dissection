@@ -13,7 +13,7 @@ docker builder prune -a
 
 ```
 
-Optionally, if you would like to use the AI chat feature, you will need an OpenAI or Anthropic API key. After launching the tool, choose a provider on the **Chat Exploration** tab, paste the matching API key, and click **Save API Key**.
+Optionally, if you would like to use the AI chat feature, you will need an OpenAI, Anthropic, or Gemini API key. After launching the tool, choose a provider on the **Chat Exploration** tab, paste the matching API key, and click **Save API Key**.
 
 The tool will launch without an API key, but the Chat Exploration feature won't be usable until a key is provided. The key is only stored in memory inside the running container for the current session. It does not persist across sessions, so you will need to re-enter it every time you launch the tool.
 
@@ -180,7 +180,7 @@ The **Cluster Analysis** tab can break down estimated cell type composition per 
 
 ## Chat Exploration
 
-The **Chat Exploration** tab provides a conversational AI interface that sees your current ROI selection's top genes after you save an OpenAI or Anthropic API key for the session. From this tab you can:
+The **Chat Exploration** tab provides a conversational AI interface that sees your current cluster or ROI selection's top genes after you save an OpenAI, Anthropic, or Gemini API key for the session. From this tab you can:
 
 - Choose the AI provider and model to use
 - Toggle "blind mode" to remove cluster labels from the context for unbiased interpretation

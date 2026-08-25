@@ -57,7 +57,7 @@ def compute_expr_from_barcode_idxs(barcode_idxs: List[int], mode: str, log_base:
 def compute_de(
     selected_idxs: List[int],
     top_n: int = 20,
-    *
+    *,
     max_cells_per_group: int,
     random_seed: int,
 ) -> List[Dict]:
