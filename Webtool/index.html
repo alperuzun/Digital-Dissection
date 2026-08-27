@@ -1137,6 +1137,7 @@
   window.seuratMinCountsPerGene = 0;
   window.seuratNfeatures = 2000;
   window.banksyClusterSpots = null;
+  window.banksyUMAP = null;
   window.banksyAlgo = "leiden";
   window.banksyLambda = 0.2;
   window.banksyKGeom = 15;
@@ -1149,7 +1150,7 @@
   // Within ROI Clustering
   window.roiClusterSpots = null;
   window.roiClusterMethod = null;
-  window.roiSeuratUMAP = null;
+  window.roiClusterUMAP = null;
   window.roiClusterLabel = null;
   // Within ROI Deconvolution
   window.roiDeconvolutionSpots = null;
@@ -1481,7 +1482,7 @@
             <div class="cluster-actions">
               <button type="button" id="btnRunCluster" class="load-data-btn">Run Seurat Clustering</button>
               <button type="button" id="btnDisplayClusters" class="load-data-btn">Display Seurat Clusters</button>
-              <button type="button" id="btnDisplaySeuratUMAP" class="load-data-btn">Display UMAP</button>
+              <button type="button" id="btnDisplaySeuratUMAP" class="load-data-btn">Display Seurat UMAP</button>
               <button type="button" id="btnExportTissuePlot" class="load-data-btn">Export Tissue/Spots Image</button>
             </div>
           </div>
@@ -1540,6 +1541,7 @@
             <div class="cluster-actions">
               <button type="button" id="btnRunBanksyCluster" class="load-data-btn">Run BANKSY Clustering</button>
               <button type="button" id="btnDisplayBanksyClusters" class="load-data-btn">Display BANKSY Clusters</button>
+              <button type="button" id="btnDisplayBanksyUMAP" class="load-data-btn">Display BANKSY UMAP</button>
               <button type="button" id="btnExportBanksyTissuePlot" class="load-data-btn">Export Tissue/Spots Image</button>
             </div>
           </div>
@@ -1828,6 +1830,10 @@
 
               <button type="button" id="btnExitROIFocus" class="load-data-btn" style="display: none;">
                 Exit to Full View
+              </button>
+
+              <button type="button" id="btnDisplayROIClusterUMAP" class="load-data-btn" style="display: none;">
+                Display ROI UMAP
               </button>
 
               <button type="button" id="btnExportROIClusters" class="load-data-btn" style="display: none;">
@@ -3813,7 +3819,7 @@
 
         window.roiClusterMethod = method;
         window.roiClusterLabel = selection.roi.label;
-        window.roiSeuratUMAP = method === "seurat" ? (data.umap || null) : null;
+        window.roiClusterUMAP = data.umap || null;
 
         window.clusterSpots = window.roiClusterSpots;
         window.selectedClusterId = null;
@@ -3828,6 +3834,7 @@
         );
 
         document.getElementById("btnExitROIFocus").style.display = "";
+        document.getElementById("btnDisplayROIClusterUMAP").style.display = "";
         document.getElementById("btnExportROIClusters").style.display = "";
         document.getElementById("btnExportROIClusterImage").style.display = "";
 
@@ -3860,11 +3867,12 @@
 
       window.roiClusterSpots = null;
       window.roiClusterMethod = null;
-      window.roiSeuratUMAP = null;
+      window.roiClusterUMAP = null;
       window.roiClusterLabel = null;
       window.tissueSpotFitRange = null;
 
       document.getElementById("btnExitROIFocus").style.display = "none";
+      document.getElementById("btnDisplayROIClusterUMAP").style.display = "none";
       document.getElementById("btnExportROIClusters").style.display = "none";
       document.getElementById("btnExportROIClusterImage").style.display = "none";
       document.getElementById("roiClusterStatus").textContent = "";
@@ -4781,6 +4789,7 @@
       window.clusterSpots = null;
       window.seuratClusterSpots = null;
       window.banksyClusterSpots = null;
+      window.banksyUMAP = null;
       window.latestClusterSource = null;
       window.barcodeToSpotMap = null;
       window.spotCache = null;
@@ -4837,6 +4846,7 @@
         window.clusterSpots = null;
         window.seuratClusterSpots = null;
         window.banksyClusterSpots = null;
+        window.banksyUMAP = null;
         window.latestClusterSource = null;
         window.barcodeToSpotMap = null;
         window.spotCache = null;
@@ -6681,9 +6691,9 @@
     });
 
     // UMAP
-    function openSeuratUMAPPopup() {
-      if (!window.seuratUMAP || !window.seuratUMAP.umap_1) {
-        alert("Run Seurat clustering first.");
+    function openClusterUMAPPopup(umap, title, missingMessage) {
+      if (!umap || !umap.umap_1) {
+        alert(missingMessage);
         return;
       }
 
@@ -6693,7 +6703,7 @@
       var doc = win.document;
       doc.open();
       var parts = [];
-      parts.push("<!DOCTYPE html><html><head><meta charset=\"UTF-8\"><title>Seurat UMAP</title></" + "head>");
+      parts.push("<!DOCTYPE html><html><head><meta charset=\"UTF-8\"><title>" + title + "</title></" + "head>");
       parts.push("<body style=\"margin:0;font-family:sans-serif;\"><div id=\"plot\" style=\"width:100vw;height:100vh;\"></" + "div></" + "body></" + "html>");
       doc.write(parts.join(""));
       doc.close();
@@ -6701,7 +6711,6 @@
       var plotlyScript = doc.createElement("script");
       plotlyScript.src = "https://cdn.plot.ly/plotly-2.27.0.min.js";
       plotlyScript.onload = function() {
-        var umap = window.seuratUMAP;
         var clusters = Array.from(new Set(umap.cluster.map(String))).sort(function(a, b) {
           return Number(a) - Number(b);
         });
@@ -6732,7 +6741,6 @@
           };
         });
 
-        var title = window.seuratUsedSketch ? "Seurat Sketch UMAP" : "Seurat UMAP";
         win.Plotly.newPlot("plot", traces, {
           title: title,
           xaxis: {title: "UMAP 1"},
@@ -6747,8 +6755,29 @@
       doc.head.appendChild(plotlyScript);
     }
 
+    function openSeuratUMAPPopup() {
+      var title = window.seuratUsedSketch ? "Seurat Sketch UMAP" : "Seurat UMAP";
+      openClusterUMAPPopup(window.seuratUMAP, title, "Run Seurat clustering first.");
+    }
+
+    function openBanksyUMAPPopup() {
+      openClusterUMAPPopup(window.banksyUMAP, "BANKSY UMAP", "Run BANKSY clustering first.");
+    }
+
+    function openROIClusterUMAPPopup() {
+      var methodName = window.roiClusterMethod === "banksy" ? "BANKSY" : "Seurat";
+      var title = (window.roiClusterLabel || "ROI") + " (" + methodName + ") UMAP";
+      openClusterUMAPPopup(window.roiClusterUMAP, title, "Run ROI clustering first.");
+    }
+
     // Display Seurat UMAP
     document.getElementById("btnDisplaySeuratUMAP").addEventListener("click", openSeuratUMAPPopup);
+
+    // Display BANKSY UMAP
+    document.getElementById("btnDisplayBanksyUMAP").addEventListener("click", openBanksyUMAPPopup);
+
+    // Display ROI UMAP
+    document.getElementById("btnDisplayROIClusterUMAP").addEventListener("click", openROIClusterUMAPPopup);
 
     // Run cluster button
     document.getElementById('btnRunCluster').addEventListener('click', function() {
@@ -6930,6 +6959,7 @@
         window.topicTypes = null;
         window.selectedClusterId = null;
         window.spotColorMode = 'Discrete';
+        window.banksyUMAP = data.umap || null;
         refreshTissueSpotOverlay();
         updateDEClusterDropdowns();
         updateProteinariumClusterSourceDropdown();

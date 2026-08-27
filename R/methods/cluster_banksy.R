@@ -182,6 +182,15 @@ run_banksy_clustering <- function(
     npcs = npcs
   )
 
+  sce <- Banksy::runBanksyUMAP(
+    sce,
+    use_agf = use_agf,
+    lambda = lambda,
+    npcs = npcs,
+    n_neighbors = 30L,
+    seed = seed
+  )
+
   before_cols <- colnames(SummarizedExperiment::colData(sce))
   sce <- Banksy::clusterBanksy(
     sce,
@@ -221,6 +230,26 @@ make_banksy_spots_table <- function(sce, cluster_col) {
   )
 }
 
+make_banksy_umap_table <- function(sce, cluster_col) {
+  umap_names <- SingleCellExperiment::reducedDimNames(sce)
+  umap_names <- grep("^UMAP", umap_names, value = TRUE)
+  
+  if (length(umap_names) == 0) {
+    stop("BANKSY completed but no UMAP reduction was found.")
+  }
+
+  umap_mat <- SingleCellExperiment::reducedDim(sce, umap_names[length(umap_names)])
+  cell_data <- as.data.frame(SummarizedExperiment::colData(sce))
+
+  data.frame(
+    barcode = as.character(cell_data$barcode),
+    umap_1 = as.numeric(umap_mat[, 1]),
+    umap_2 = as.numeric(umap_mat[, 2]),
+    cluster = as.character(cell_data[[cluster_col]]),
+    stringsAsFactors = FALSE
+  )
+}
+
 
 #* @post /cluster_banksy
 #* @serializer unboxedJSON
@@ -254,11 +283,17 @@ function(req, res) {
       banksy_result$cluster_col
     )
 
+    umap_df <- make_banksy_umap_table(
+      banksy_result$sce,
+      banksy_result$cluster_col
+    )
+
     return(list(
       status = "success",
       job_id = body$job_id,
       cluster_column = banksy_result$cluster_col,
-      spots = as.list(spots_df)
+      spots = as.list(spots_df),
+      umap = as.list(umap_df)
     ))
 
   }, error = function(e) {
