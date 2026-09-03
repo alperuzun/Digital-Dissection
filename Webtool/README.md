@@ -124,7 +124,7 @@ Each saved ROI includes an editable **Annotation** field in the ROI list. The cr
 
 The **Differential Genes** panel on the **ROI Analysis** tab identifies genes that are differentially expressed between two sets of spots. Choose a comparison mode and the number of top genes to return:
 
-- **Comparison mode**: ROI vs ROI, ROI vs rest, or Cluster vs Cluster. The Cluster vs Cluster mode shows two cluster dropdowns once it's selected.
+- **Comparison mode**: ROI vs ROI, ROI vs rest, Cluster vs Cluster, or Cluster vs rest. Cluster modes show a Cluster A dropdown (and Cluster B for Cluster vs Cluster).
 - **Top N genes**: how many top-ranked genes to keep in the results table (default **50**).
 
 Click **Run Differential Expression** to compute the table. Each row reports:

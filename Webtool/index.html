@@ -1640,6 +1640,7 @@
                   <option value="roi_vs_roi">ROI vs ROI</option>
                   <option value="roi_vs_rest">ROI vs rest</option>
                   <option value="cluster_vs_cluster">Cluster vs Cluster</option>
+                  <option value="cluster_vs_rest">Cluster vs rest</option>
                 </select>
               </div>
               <div>
@@ -1687,7 +1688,7 @@
                 <label for="cmbDEClusterA" style="font-size: 0.75rem;">Cluster A</label>
                 <select id="cmbDEClusterA" style="width: 120px;"></select>
               </div>
-              <div>
+              <div id="deClusterBControl">
                 <label for="cmbDEClusterB" style="font-size: 0.75rem;">Cluster B</label>
                 <select id="cmbDEClusterB" style="width: 120px;"></select>
               </div>
@@ -6180,9 +6181,11 @@
     function updateDEModeDisplay() {
       var mode = document.getElementById("cmbDEMode").value;
       var clusterControls = document.getElementById("deClusterControls");
+      var clusterBControl = document.getElementById("deClusterBControl");
 
-      if (mode == "cluster_vs_cluster") {
+      if (mode == "cluster_vs_cluster" || mode == "cluster_vs_rest") {
         clusterControls.style.display = "flex";
+        clusterBControl.style.display = mode == "cluster_vs_cluster" ? "" : "none";
         updateDEClusterDropdowns();
       } else {
         clusterControls.style.display = "none";
@@ -6323,6 +6326,20 @@
         groupBBarcodes = getClusterBarcodesForDE(clusterB);
         groupALabel = "Cluster " + clusterA;
         groupBLabel = "Cluster " + clusterB;
+      }
+
+      if (mode == "cluster_vs_rest") {
+        if (!window.clusterSpots || !window.clusterSpots.barcode) {
+          alert("Please run or display clustering first.");
+          return;
+        }
+
+        var clusterARest = document.getElementById("cmbDEClusterA").value;
+        groupABarcodes = getClusterBarcodesForDE(clusterARest);
+        var allBarcodesRest = await getAllBarcodesForDE();
+        groupBBarcodes = removeGroupAFromGroupB(groupABarcodes, allBarcodesRest);
+        groupALabel = "Cluster " + clusterARest;
+        groupBLabel = "Rest";
       }
 
       if (groupABarcodes.length == 0 || groupBBarcodes.length == 0) {
