@@ -3069,6 +3069,8 @@
       if (isClustered) {
         var groups = {};
         var useSeurat = window.spotColorMode === "cluster_celltype"
+          && window.seuratClusterSpots
+          && window.seuratClusterSpots.barcode
           && window.seuratClusterSpots.barcode.length > 0;
 
         var seuratMap = null;
@@ -7712,10 +7714,14 @@
 
     document.getElementById('btnCODAMorans').addEventListener('click', function() {
       var morans = window.morans_i;
+      if (!morans) {
+        alert("Moran's I not ready yet. Click 'Transform Data' and wait for 'Correlation ready'.");
+        return;
+      }
 
-      var entries = Object.entries(morans).sort(function(a, b) { return b[1] - a[1]; });
+      var entries = Object.entries(morans).sort(function(a, b) { return b[1].I - a[1].I; });
       var labels = entries.map(function(e) { return e[0]; });
-      var values = entries.map(function(e) { return e[1]; });
+      var values = entries.map(function(e) { return e[1].I; });
       var pvals = entries.map(function(e) { return e[1].p_value; });
       var pvalText = pvals.map(function(p) { return p < 0.001 ? 'p=' + p.toExponential(2) : 'p=' + p.toFixed(3); });
 
