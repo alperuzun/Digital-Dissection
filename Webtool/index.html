@@ -3068,23 +3068,22 @@
 
       if (isClustered) {
         var groups = {};
-        var useSeurat = window.spotColorMode === "cluster_celltype"
-          && window.seuratClusterSpots
-          && window.seuratClusterSpots.barcode
-          && window.seuratClusterSpots.barcode.length > 0;
+        var sourceClusterSpots = window.spotColorMode === "cluster_celltype"
+          ? getClusterSpotsBySource(inferClusterSourceFromActiveSpots())
+          : null;
 
-        var seuratMap = null;
-        if (useSeurat) {
-          seuratMap = {};
-          for (var s = 0; s < window.seuratClusterSpots.barcode.length; s++) {
-            seuratMap[String(window.seuratClusterSpots.barcode[s])] = String(window.seuratClusterSpots.cluster[s]);
+        var sourceClusterMap = null;
+        if (sourceClusterSpots && sourceClusterSpots.barcode) {
+          sourceClusterMap = {};
+          for (var s = 0; s < sourceClusterSpots.barcode.length; s++) {
+            sourceClusterMap[String(sourceClusterSpots.barcode[s])] = String(sourceClusterSpots.cluster[s]);
           }
         }
 
         for (var i = 0; i < isClustered.barcode.length; i++) {
           var bc = String(isClustered.barcode[i]);
-          var cluster = (seuratMap && seuratMap.hasOwnProperty(bc))
-            ? seuratMap[bc]
+          var cluster = (sourceClusterMap && sourceClusterMap.hasOwnProperty(bc))
+            ? sourceClusterMap[bc]
             : String(isClustered.cluster[i]);
           groups[cluster] = groups[cluster] || {x: [], y: [], bc: []};
           groups[cluster].x.push(Number(isClustered.x[i]));
@@ -3138,7 +3137,7 @@
               var cellTypeName = cellTypeNames[j];
               var cellGroup = cellTypeGroups[cellTypeName];
               var markerColor = colorPalette[j % colorPalette.length];
-              var isMatch = !activeCellType || (cellTypeName != activeCellType);
+              var isMatch = !activeCellType || (cellTypeName == activeCellType);
 
               data.push(makeSpotTrace({
                 name: cellTypeName,
