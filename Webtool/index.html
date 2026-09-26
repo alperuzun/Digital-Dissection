@@ -7636,7 +7636,7 @@
         }
 
         var method = document.getElementById('cmbCODTransformationFunction').value;
-        document.getElementById('CODAstatus').textContent = 'Computing CoDA correlation on server...';
+        document.getElementById('CODAstatus').textContent = 'Computing CoDA correlation...';
 
         const response = await fetch(PYTHON_API + '/CODA_correlation', {
             method: 'POST',
