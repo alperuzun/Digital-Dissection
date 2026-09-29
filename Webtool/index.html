@@ -1167,6 +1167,7 @@
   window.deconvolutionProportions = null;
   window.deconvolutionClusterSpots = null;
   window.deconvolutionTopicTypes = null;
+  window.currentCARDJobID = null;
   window.selectedLatentComponentIndex = null;
   window.spotColorMode = 'Discrete';
   window.corr_cell_types = null;
@@ -1929,9 +1930,20 @@
                 <label for="topGenesProteinarium" style="font-size: 0.75rem;">Top Genes for Proteinarium</label>
                 <input type="number" id="topGenesProteinarium" value="100" style="width: 150px;"/>
             </div>
+            <div style="display: flex; flex-direction: column; gap: 4px;">
+                <label for="cmbProteinariumGeneSelection" style="font-size: 0.75rem;">Gene selection</label>
+                <select id="cmbProteinariumGeneSelection" style="width: 220px;">
+                  <option value="mean">Arithmetic mean expression</option>
+                  <option value="de_enriched">Enriched-gene DE ranking</option>
+                  <option value="de_mixed">Bidirectional DE ranking</option>
+                </select>
+            </div>
             <button type="button" id="btnRunProteinarium">Run Proteinarium</button>
             <button type="button" id="btnShowDendrogram">Display Dendrogram</button>
           </div>
+          <p class="hint" style="font-size: 0.7rem; color: #555; margin: 0.45rem 0 0;">
+            DE modes compare each cluster with all other clusters in the selected ROI area (or all clustered spots when no ROI is selected); bidirectional ranking includes both enriched and depleted genes.
+          </p>
 
         <div class="viz-column" style="width: 100%; margin-top: 1rem;">
             <h2>Interactive PPI Network Graphs</h2>
@@ -2318,6 +2330,10 @@
         if (params.ppi_proteinarium) {
           setInputValue('topGenesProteinarium', params.ppi_proteinarium.top_genes);
           setInputValue('spnTopNHubGenes', params.ppi_proteinarium.top_hub_genes);
+          setInputValue(
+            'cmbProteinariumGeneSelection',
+            getParameter(params.ppi_proteinarium, 'gene_selection_method', 'mean')
+          );
         }
       }).catch(function() {});
     }
@@ -2432,7 +2448,8 @@
         },
         ppi_proteinarium: {
           top_genes: parseInt(document.getElementById('topGenesProteinarium').value, 10),
-          top_hub_genes: parseInt(document.getElementById('spnTopNHubGenes').value, 10)
+          top_hub_genes: parseInt(document.getElementById('spnTopNHubGenes').value, 10),
+          gene_selection_method: document.getElementById('cmbProteinariumGeneSelection').value
         }
       };
     }
@@ -4853,8 +4870,11 @@
         window.barcodeToSpotMap = null;
         window.spotCache = null;
         window.tissueSpotFitRange = null;
+        window.currentCARDJobID = null;
+        window.roiDeconvolutionJobID = null;
         updateGraphGroupDropdown();
         updateProteinariumClusterSourceDropdown();
+        updateChatContextStatus();
         clearQCMetricOverlay();
         refreshTissueSpotOverlay();
         statusEl.textContent = "Upload successful";
@@ -4888,7 +4908,10 @@
       window.h5Uploaded = true;
       window.barcodeToSpotMap = null;
       window.spotCache = null;
+      window.currentCARDJobID = null;
+      window.roiDeconvolutionJobID = null;
       clearQCMetricOverlay();
+      updateChatContextStatus();
       updateFileUploadButtons();
       window.lastDifferentialExpressionResult = null;
       clearPathwayResults("Run GSEA after differential expression completes.");
@@ -7111,6 +7134,9 @@
       var useAllClusteredSpots = !barcodes.length;
 
       var top_n = parseInt(document.getElementById("topGenesProteinarium").value, 10);
+      var geneSelectionMethod = document.getElementById("cmbProteinariumGeneSelection").value;
+      window.DEmaxCellsPerGroup = parseInt(document.getElementById("spnDECap").value, 10);
+      window.seed = parseInt(document.getElementById("spnSeed").value, 10);
 
       var filteredGenesProteinarium = [];
       if (document.getElementById('filterMT').checked) filteredGenesProteinarium.push('MT-');
@@ -7152,7 +7178,8 @@
         top_n: top_n,
         n_barcodes: barcodes.length,
         filtered_gene_prefixes: filteredGenesProteinarium,
-        cluster_source: clusterSource
+        cluster_source: clusterSource,
+        gene_selection_method: geneSelectionMethod
       });
 
       fetch(PYTHON_API + "/run_proteinarium/start", {
@@ -7162,6 +7189,9 @@
           barcodes: useAllClusteredSpots ? [] : barcodes,
           top_n: top_n,
           filteredGenesProteinarium: filteredGenesProteinarium,
+          gene_selection_method: geneSelectionMethod,
+          max_cells_per_group: window.DEmaxCellsPerGroup,
+          random_seed: window.seed,
           cluster_source: clusterSource,
           barcode_to_cluster: barcodeToCluster,
           maxVerticesToRender: 50,
@@ -7540,6 +7570,7 @@
           document.getElementById('CARDResults').style.display = 'block';
           document.getElementById('CODAtransformResults').style.display = 'block';
           document.getElementById('exportContainer').style.display = '';
+          updateChatContextStatus();
           finishTiming("ok", {n_spots: barcodes.length, n_topics: topicTypes.length});
 
       } catch (err) {
@@ -7701,9 +7732,21 @@
           }],
           {
             title: "Aitchison Correlation (Spearman on CLR)",
-            xaxis: {tickangle: -45},
-            yaxis: {autorange: "reversed"},
-            margin: {b: 140, l: 140}
+            autosize: true,
+            xaxis: {
+              tickangle: -45,
+              automargin: true
+            },
+            yaxis: {
+              autorange: "reversed",
+              automargin: true
+            },
+            margin: {
+              l: 180,
+              r: 80,
+              b: 180,
+              t: 80
+            }
           },
           { scrollZoom: true, displayModeBar: true, responsive: true, displaylogo: false, toImageButtonOptions: {format: "png", filename: "spearman_correlation", scale: 3} }
         );
@@ -7744,6 +7787,7 @@
             y: values,
             text: pvalText,
             textposition: "outside",
+            cliponaxis: false,
             textfont: {size: 9},
             type: "bar",
             marker: {
@@ -7758,14 +7802,25 @@
           }],
           {
             title: "Moran's I (Spatial Autocorrelation per Cell Type)",
-            xaxis: { title: "Cell Type", tickangle: -45, categoryorder: "array", categoryarray: labels },
-            yaxis: { title: "Moran's I", range: [-1, 1] },
-            margin: { b: 140 },
-            shapes: [{
-              type: "line", x0: -0.5, x1: labels.length - 0.5,
-              y0: 0, y1: 0,
-              line: { color: "#888", width: 1, dash: "dash" }
-            }]
+            autosize: true,
+            xaxis: {
+              title: "Cell Type",
+              tickangle: -45,
+              categoryorder: "array",
+              categoryarray: labels,
+              automargin: true
+            },
+            yaxis: {
+              title: "Moran's I",
+              range: [-1.1, 1.1],
+              automargin: true
+            },
+            margin: {
+              l: 90,
+              r: 100,
+              b: 180,
+              t: 90
+            },
           },
           { scrollZoom: true, displayModeBar: true, responsive: true, displaylogo: false, toImageButtonOptions: {format: "png", filename: "morans_i", scale: 3} }
         );
@@ -8312,6 +8367,10 @@
       apiKeyStatus.textContent = '';
     }
 
+    function getActiveChatCARDJobID() {
+      return window.roiDeconvolutionJobID || window.currentCARDJobID || null;
+    }
+
     // Update the context status bar above the chat
     function updateChatContextStatus() {
       var parts = [];
@@ -8331,11 +8390,19 @@
 
       var cellIds = getChatCellIds();
       var label = document.getElementById('chatContextLabel');
+      var contextText;
       if (parts.length === 0) {
-        label.textContent = 'No cluster or ROI selected — using all ' + (window.clusterSpots ? window.clusterSpots.barcode.length : 0) + ' spots';
+        contextText = 'No cluster or ROI selected — using all ' + (window.clusterSpots ? window.clusterSpots.barcode.length : 0) + ' spots';
       } else {
-        label.textContent = parts.join(' · ') + ' (' + cellIds.length + ' spots)';
+        contextText = parts.join(' · ') + ' (' + cellIds.length + ' spots)';
       }
+
+      if (getActiveChatCARDJobID()) {
+        contextText += chatHideLabels
+          ? ' · CARD hidden (blind mode)'
+          : ' · CARD top 10 cell types included';
+      }
+      label.textContent = contextText;
     }
 
     function renderChatMessages() {
@@ -8427,6 +8494,7 @@
           provider: chatProvider,
           model: chatModel,
           hide_labels: chatHideLabels,
+          card_job_id: getActiveChatCARDJobID(),
           random_seed: window.seed,
           max_cells_per_group: window.DEmaxCellsPerGroup
       };
@@ -8561,6 +8629,7 @@
     // Update chat hide labels
     document.getElementById('chatHideLabels').addEventListener('change', function() {
         chatHideLabels = this.checked;
+        updateChatContextStatus();
     });
 
     document.getElementById('btnSaveChatApiKey').addEventListener('click', saveChatApiKey);

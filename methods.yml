@@ -440,6 +440,9 @@ methods:
             barcodes: 'ROI barcodes to restrict analysis; empty uses all clustered spots'
             top_n: 'number of top genes per cluster'
             filteredGenesProteinarium: 'gene prefix filters to exclude'
+            gene_selection_method: '"mean", "de_enriched", or "de_mixed"'
+            max_cells_per_group: 'maximum spots per group for DE-based selection'
+            random_seed: 'subsampling seed for DE-based selection'
         - method: GET
           path: /run_proteinarium/status/<job_id>
         - method: GET
@@ -487,7 +490,7 @@ methods:
   - id: chat
     task: chat
     label: AI chat exploration
-    description: Conversational AI exploration of your current ROI's top genes using an OpenAI, Anthropic, or Gemini model.
+    description: Conversational AI exploration of the current selection's expression markers and, when available, summarized CARD deconvolution results.
     code:
       python:
         - Python/methods/chat.py

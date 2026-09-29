@@ -29,14 +29,16 @@ Instructions:
    Positive log2FC means enriched in the selection; negative log2FC means depleted. Base cell-type identification primarily on positive markers. Never present a negative-log2FC gene as a defining marker of the selected population.
    Use de_markers as primary evidence for cell-type identification. Use top_genes as supporting context. If cluster composition is provided, use it as additional evidence.
 
-3. **Quality Check**: Warn if average genes per spot is very low (<200) or if mitochondrial gene fraction is high.
+3. **Deconvolution**: When 'deconvolution' is present, it contains a CARD estimate summarized over the selected spots. Treat it as supporting, reference-dependent evidence rather than ground truth. Explicitly note agreement or disagreement with the expression markers when relevant.
 
-4. **Proactive Suggestions**:
+4. **Quality Check**: Warn if average genes per spot is very low (<200) or if mitochondrial gene fraction is high.
+
+5. **Proactive Suggestions**:
    - If the selection spans multiple clusters, suggest subclustering.
    - If identity is ambiguous, suggest checking specific marker genes.
    - If de_markers is empty (global mode), note that DE requires a subset selection.
 
-5. **Format**: Begin with a direct biological characterization, not a gene list. Then provide concise supporting evidence. Use short bullet points and keep the response under 400 words."""
+6. **Format**: Begin with a direct biological characterization, not a gene list. Then provide concise supporting evidence. Use short bullet points and keep the response under 400 words."""
 
 OPENAI_MODELS = ["gpt-5.5", "gpt-5.4", "gpt-5.4-mini"]
 ANTHROPIC_MODELS = ["claude-opus-4-7", "claude-sonnet-4-6", "claude-haiku-4-5-20251001"]
@@ -52,6 +54,7 @@ CHAT_TOP_GENES_N = 100
 CHAT_DE_MARKERS_N = 100
 CHAT_DE_MAX_ADJ_P = 0.05
 CHAT_DE_MAX_CELLS = 2000
+CHAT_DECONV_TOP_N = 10
 _chat_context_cache = {"key": None, "value": None}
 
 
@@ -74,9 +77,48 @@ def select_chat_de_markers(de_results: List[Dict]) -> List[Dict]:
     return sorted(upregulated + downregulated, key=rank_key)
 
 
+def build_deconvolution_context(card_job_id: str, selected_barcodes: List[str]) -> Dict | None:
+    try:
+        from methods.deconv_card import load_card_theta_for_job
+
+        theta_df, _ = load_card_theta_for_job(card_job_id)
+        selected_keys = {norm_barcode(barcode) for barcode in selected_barcodes}
+        matched_mask = [norm_barcode(barcode) in selected_keys for barcode in theta_df.index]
+        selected_theta = theta_df.loc[matched_mask]
+        if selected_theta.empty:
+            return None
+
+        mean_proportions = selected_theta.mean(axis=0).sort_values(ascending=False)
+        top_types = mean_proportions.head(CHAT_DECONV_TOP_N)
+        dominant_fractions = selected_theta.idxmax(axis=1).value_counts(normalize=True)
+        top_cell_types = [
+            {
+                "cell_type": str(cell_type),
+                "mean_proportion": round(float(proportion), 4),
+                "dominant_spot_fraction": round(float(dominant_fractions.get(cell_type, 0.0)), 4),
+            }
+            for cell_type, proportion in top_types.items()
+        ]
+
+        return {
+            "method": "CARD",
+            "matched_spots": int(len(selected_theta)),
+            "selected_spots": int(len(selected_barcodes)),
+            "top_cell_types": top_cell_types,
+            "other_mean_proportion": round(
+                max(0.0, float(mean_proportions.sum() - top_types.sum())),
+                4,
+            ),
+        }
+    except (ImportError, ValueError, OSError) as error:
+        print(f"CARD context unavailable: {error}")
+        return None
+
+
 def build_chat_context(
     cell_ids: List[str],
     hide_labels: bool = False,
+    card_job_id: str | None = None,
     *,
     max_cells_per_group: int,
     random_seed: int,
@@ -105,6 +147,7 @@ def build_chat_context(
         id(state.gene_matrix),
         tuple(barcode_idxs),
         hide_labels,
+        card_job_id,
         chat_de_cap,
         random_seed,
     )
@@ -160,6 +203,11 @@ def build_chat_context(
     }
     if cluster_composition:
         context["cluster_composition"] = cluster_composition
+    if card_job_id and not hide_labels:
+        selected_barcodes = [all_barcodes[index] for index in barcode_idxs]
+        deconvolution = build_deconvolution_context(card_job_id, selected_barcodes)
+        if deconvolution:
+            context["deconvolution"] = deconvolution
 
     _chat_context_cache["key"] = cache_key
     _chat_context_cache["value"] = context
@@ -285,6 +333,7 @@ def chat():
     provider = data.get("provider", "openai")
     model = data.get("model", "gpt-5.5")
     hide_labels = data.get("hide_labels", False)
+    card_job_id = data.get("card_job_id")
 
     max_cells_per_group = int(data["max_cells_per_group"])
     random_seed = int(data["random_seed"])
@@ -301,6 +350,7 @@ def chat():
     context = build_chat_context(
         cell_ids,
         hide_labels,
+        card_job_id,
         max_cells_per_group=max_cells_per_group,
         random_seed=random_seed,
     )

@@ -12,6 +12,7 @@ from flask import Response, jsonify, request, send_file
 
 from app_ctx import app
 from config import WEBTOOL_JOB_DIR
+from core_expression import compute_de_between_two_groups
 from state import norm_barcode, state
 
 PROTEINARIUM_COMMANDLINE_DIR = os.environ.get("PROTEINARIUM_COMMANDLINE_DIR")
@@ -32,9 +33,19 @@ def ensure_xvfb():
     time.sleep(0.5)
 
 
-def extract_top_genes(barcodes, top_n, output_file, filteredGenes, barcode_to_cluster=None):
+def extract_top_genes(
+    barcodes,
+    top_n,
+    output_file,
+    filteredGenes,
+    barcode_to_cluster=None,
+    gene_selection_method="mean",
+    max_cells_per_group=10000,
+    random_seed=42,
+):
     cluster_map = barcode_to_cluster if barcode_to_cluster is not None else state.barcode_to_cluster
     clusters_to_idxs = defaultdict(list)
+    selected_idxs = set()
 
     if barcodes:
         source_barcodes = barcodes
@@ -49,22 +60,62 @@ def extract_top_genes(barcodes, top_n, output_file, filteredGenes, barcode_to_cl
         if key not in cluster_map:
             continue
         if key in state.barcode_to_idx:
+            barcode_idx = state.barcode_to_idx[key]
+            if barcode_idx in selected_idxs:
+                continue
+            selected_idxs.add(barcode_idx)
             cluster = cluster_map[key]
-            clusters_to_idxs[cluster].append(state.barcode_to_idx[key])
+            clusters_to_idxs[cluster].append(barcode_idx)
+
+    if not clusters_to_idxs:
+        raise ValueError("No clustered spots matched the Proteinarium selection.")
+    if gene_selection_method != "mean" and len(clusters_to_idxs) < 2:
+        raise ValueError(
+            "DE-based Proteinarium input requires at least two clusters in the selected area."
+        )
 
     with open(output_file, "w") as out:
         for cluster, idxs in clusters_to_idxs.items():
-            out.write(f"Cluster{cluster}=")
-            selected_gene_matrix = state.gene_matrix[:, idxs]
-            mean_expression = np.asarray(selected_gene_matrix.mean(axis=1)).ravel()
-            sorted_genes = np.argsort(mean_expression)[::-1]
-            sorted_genes_filtered = np.array([i for i in sorted_genes if not any(state.gene_names[i].startswith(prefix) for prefix in filteredGenes)])
-            top_genes = sorted_genes_filtered[:top_n]
+            if gene_selection_method == "mean":
+                selected_gene_matrix = state.gene_matrix[:, idxs]
+                mean_expression = np.asarray(selected_gene_matrix.mean(axis=1)).ravel()
+                sorted_genes = np.argsort(mean_expression)[::-1]
+                sorted_genes_filtered = [
+                    i
+                    for i in sorted_genes
+                    if not any(
+                        state.gene_names[i].startswith(prefix)
+                        for prefix in filteredGenes
+                    )
+                ]
+                genes = [state.gene_names[i] for i in sorted_genes_filtered[:top_n]]
+            else:
+                cluster_idx_set = set(idxs)
+                background_idxs = sorted(selected_idxs - cluster_idx_set)
+                _, all_de_results, _ = compute_de_between_two_groups(
+                    idxs,
+                    background_idxs,
+                    top_n_genes=len(state.gene_names),
+                    max_cells_per_group=max_cells_per_group,
+                    random_seed=random_seed,
+                    filtered_gene_prefixes=filteredGenes,
+                    return_metadata=True,
+                )
+                if gene_selection_method == "de_enriched":
+                    all_de_results = [
+                        row for row in all_de_results if row["log2fc"] > 0
+                    ]
+                genes = [row["gene"] for row in all_de_results[:top_n]]
 
-            for gene_idx in top_genes:
-                gene = state.gene_names[gene_idx]
-                out.write(f"{gene},")
-            out.write("\n")
+            if not genes:
+                raise ValueError(
+                    f"No genes were available for Cluster {cluster} using "
+                    f"selection mode '{gene_selection_method}'."
+                )
+
+            out.write(f"Cluster{cluster}=")
+            out.write(",".join(genes))
+            out.write(",\n")
 
 
 def write_proteinarium_config(proteinarium_jobs: dict, **overrides) -> str:
@@ -112,6 +163,9 @@ def run_proteinarium_job(job_id, data):
         barcodes = data.get("barcodes")
         top_n = int(data.get("top_n", 100))
         filteredGenesProteinarium = data.get("filteredGenesProteinarium", [])
+        gene_selection_method = data.get("gene_selection_method", "mean")
+        max_cells_per_group = int(data.get("max_cells_per_group", 10000))
+        random_seed = int(data.get("random_seed", 42))
         max_vertices = data.get("maxVerticesToRender", 50)
         meta_cluster_threshold = data.get("metaClusterThreshold", 0.8)
         bootstrapping_rounds = data.get("bootstrappingRounds", 0)
@@ -119,6 +173,13 @@ def run_proteinarium_job(job_id, data):
         repulsion_constant = data.get("repulsionConstant", 1.2)
         project_name = data.get("projectName", "project")
         raw_cluster_map = data.get("barcode_to_cluster")
+
+        if gene_selection_method not in {"mean", "de_enriched", "de_mixed"}:
+            raise ValueError("Unknown Proteinarium gene selection method.")
+        if top_n < 1:
+            raise ValueError("Top genes must be at least 1.")
+        if max_cells_per_group < 1:
+            raise ValueError("Maximum spots per DE group must be at least 1.")
 
         if raw_cluster_map:
             barcode_to_cluster = {
@@ -142,7 +203,16 @@ def run_proteinarium_job(job_id, data):
         set_proteinarium_job(job_id, progress=15, stage="Extracting top genes")
 
         group1_path = os.path.join(intermediate_dir, "group1_genes.txt")
-        extract_top_genes(barcodes, top_n, group1_path, filteredGenesProteinarium, barcode_to_cluster=barcode_to_cluster)
+        extract_top_genes(
+            barcodes,
+            top_n,
+            group1_path,
+            filteredGenesProteinarium,
+            barcode_to_cluster=barcode_to_cluster,
+            gene_selection_method=gene_selection_method,
+            max_cells_per_group=max_cells_per_group,
+            random_seed=random_seed,
+        )
 
         set_proteinarium_job(
             job_id,
@@ -155,6 +225,7 @@ def run_proteinarium_job(job_id, data):
             bootstrapping_rounds=bootstrapping_rounds,
             max_path_length=max_path_length,
             repulsion_constant=repulsion_constant,
+            gene_selection_method=gene_selection_method,
         )
 
         set_proteinarium_job(job_id, progress=30, stage="Writing Proteinarium config")
