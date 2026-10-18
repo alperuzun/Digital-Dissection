@@ -586,6 +586,14 @@
       box-shadow: 0 0 0 3px rgba(126, 42, 31, 0.15);
     }
 
+    #spnProteinariumDEMaxTotal:disabled {
+      background-color: #E0E0E0;
+      color: #777777;
+      border-color: #BBBBBB;
+      cursor: not-allowed;
+      opacity: 1;
+    }
+
     .buttons {
       display: flex;
       flex-wrap: wrap;
@@ -1941,8 +1949,16 @@
             <button type="button" id="btnRunProteinarium">Run Proteinarium</button>
             <button type="button" id="btnShowDendrogram">Display Dendrogram</button>
           </div>
+          <div id="proteinariumDESampling" style="display: none; flex-direction: row; gap: 10px; align-items: center; margin-top: 0.45rem;">
+            <label for="spnProteinariumDEMaxTotal" style="font-size: 0.75rem;">Max total DE spots</label>
+            <input type="number" id="spnProteinariumDEMaxTotal" value="2000" min="2" style="width: 150px;"/>
+            <label style="display: flex; align-items: center; gap: 4px; font-size: 0.75rem;">
+              <input type="checkbox" id="chkProteinariumDEUseAll"/>
+              Use all spots
+            </label>
+          </div>
           <p class="hint" style="font-size: 0.7rem; color: #555; margin: 0.45rem 0 0;">
-            DE modes compare each cluster with all other clusters in the selected ROI area (or all clustered spots when no ROI is selected); bidirectional ranking includes both enriched and depleted genes.
+            DE modes use one proportional spot sample for all cluster-vs-rest rankings.
           </p>
 
         <div class="viz-column" style="width: 100%; margin-top: 1rem;">
@@ -2334,6 +2350,13 @@
             'cmbProteinariumGeneSelection',
             getParameter(params.ppi_proteinarium, 'gene_selection_method', 'mean')
           );
+          setInputValue(
+            'spnProteinariumDEMaxTotal',
+            getParameter(params.ppi_proteinarium, 'de_max_total_spots', 2000)
+          );
+          document.getElementById('chkProteinariumDEUseAll').checked =
+            Boolean(getParameter(params.ppi_proteinarium, 'de_use_all_spots', false));
+          updateProteinariumDESampling();
         }
       }).catch(function() {});
     }
@@ -2449,7 +2472,9 @@
         ppi_proteinarium: {
           top_genes: parseInt(document.getElementById('topGenesProteinarium').value, 10),
           top_hub_genes: parseInt(document.getElementById('spnTopNHubGenes').value, 10),
-          gene_selection_method: document.getElementById('cmbProteinariumGeneSelection').value
+          gene_selection_method: document.getElementById('cmbProteinariumGeneSelection').value,
+          de_max_total_spots: parseInt(document.getElementById('spnProteinariumDEMaxTotal').value, 10),
+          de_use_all_spots: document.getElementById('chkProteinariumDEUseAll').checked
         }
       };
     }
@@ -7110,6 +7135,24 @@
 
     document.getElementById("cmbProteinariumClusterSource").addEventListener("change", updateProteinariumSourceHint);
 
+    function updateProteinariumDESampling() {
+      var method = document.getElementById("cmbProteinariumGeneSelection").value;
+      document.getElementById("proteinariumDESampling").style.display =
+        method === "mean" ? "none" : "flex";
+      document.getElementById("spnProteinariumDEMaxTotal").disabled =
+        document.getElementById("chkProteinariumDEUseAll").checked;
+    }
+
+    document.getElementById("cmbProteinariumGeneSelection").addEventListener(
+      "change",
+      updateProteinariumDESampling
+    );
+    document.getElementById("chkProteinariumDEUseAll").addEventListener(
+      "change",
+      updateProteinariumDESampling
+    );
+    updateProteinariumDESampling();
+
     // Run Proteinarium
     document.getElementById('btnRunProteinarium').addEventListener('click', async function() {
       var btn = this;
@@ -7135,8 +7178,13 @@
 
       var top_n = parseInt(document.getElementById("topGenesProteinarium").value, 10);
       var geneSelectionMethod = document.getElementById("cmbProteinariumGeneSelection").value;
-      window.DEmaxCellsPerGroup = parseInt(document.getElementById("spnDECap").value, 10);
+      var maxTotalSpots = parseInt(document.getElementById("spnProteinariumDEMaxTotal").value, 10);
+      var useAllSpots = document.getElementById("chkProteinariumDEUseAll").checked;
       window.seed = parseInt(document.getElementById("spnSeed").value, 10);
+      if (geneSelectionMethod !== "mean" && !useAllSpots && (!Number.isInteger(maxTotalSpots) || maxTotalSpots < 2)) {
+        alert("Maximum total DE spots must be at least 2.");
+        return;
+      }
 
       var filteredGenesProteinarium = [];
       if (document.getElementById('filterMT').checked) filteredGenesProteinarium.push('MT-');
@@ -7179,7 +7227,9 @@
         n_barcodes: barcodes.length,
         filtered_gene_prefixes: filteredGenesProteinarium,
         cluster_source: clusterSource,
-        gene_selection_method: geneSelectionMethod
+        gene_selection_method: geneSelectionMethod,
+        max_total_spots: maxTotalSpots,
+        use_all_spots: useAllSpots
       });
 
       fetch(PYTHON_API + "/run_proteinarium/start", {
@@ -7190,7 +7240,8 @@
           top_n: top_n,
           filteredGenesProteinarium: filteredGenesProteinarium,
           gene_selection_method: geneSelectionMethod,
-          max_cells_per_group: window.DEmaxCellsPerGroup,
+          max_total_spots: maxTotalSpots,
+          use_all_spots: useAllSpots,
           random_seed: window.seed,
           cluster_source: clusterSource,
           barcode_to_cluster: barcodeToCluster,

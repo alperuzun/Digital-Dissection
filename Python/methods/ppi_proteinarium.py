@@ -33,6 +33,40 @@ def ensure_xvfb():
     time.sleep(0.5)
 
 
+def proportionally_subsample_clusters(clusters_to_idxs, max_total_spots, random_seed):
+    total_spots = sum(len(idxs) for idxs in clusters_to_idxs.values())
+    if total_spots <= max_total_spots:
+        return clusters_to_idxs
+
+    items = sorted(clusters_to_idxs.items(), key=lambda item: str(item[0]))
+    if max_total_spots < len(items):
+        raise ValueError(
+            "Maximum total DE spots must be at least the number of clusters."
+        )
+
+    sizes = np.array([len(idxs) for _, idxs in items], dtype=int)
+    raw_quotas = max_total_spots * sizes / sizes.sum()
+    quotas = np.floor(raw_quotas).astype(int)
+    leftover = max_total_spots - int(quotas.sum())
+
+    for index in np.argsort(-(raw_quotas - quotas), kind="stable")[:leftover]:
+        quotas[index] += 1
+
+    for index in np.where(quotas == 0)[0]:
+        donors = np.where(quotas > 1)[0]
+        donor = donors[np.argmax(quotas[donors])]
+        quotas[donor] -= 1
+        quotas[index] = 1
+
+    rng = np.random.default_rng(random_seed)
+    return {
+        cluster: sorted(
+            rng.choice(idxs, size=int(quota), replace=False).tolist()
+        )
+        for (cluster, idxs), quota in zip(items, quotas)
+    }
+
+
 def extract_top_genes(
     barcodes,
     top_n,
@@ -40,7 +74,7 @@ def extract_top_genes(
     filteredGenes,
     barcode_to_cluster=None,
     gene_selection_method="mean",
-    max_cells_per_group=10000,
+    max_total_spots=2000,
     random_seed=42,
 ):
     cluster_map = barcode_to_cluster if barcode_to_cluster is not None else state.barcode_to_cluster
@@ -74,6 +108,20 @@ def extract_top_genes(
             "DE-based Proteinarium input requires at least two clusters in the selected area."
         )
 
+    if gene_selection_method != "mean" and max_total_spots is not None:
+        clusters_to_idxs = proportionally_subsample_clusters(
+            clusters_to_idxs,
+            max_total_spots,
+            random_seed,
+        )
+        selected_idxs = {
+            index
+            for idxs in clusters_to_idxs.values()
+            for index in idxs
+        }
+
+    de_group_cap = max_total_spots or len(selected_idxs)
+
     with open(output_file, "w") as out:
         for cluster, idxs in clusters_to_idxs.items():
             if gene_selection_method == "mean":
@@ -96,7 +144,7 @@ def extract_top_genes(
                     idxs,
                     background_idxs,
                     top_n_genes=len(state.gene_names),
-                    max_cells_per_group=max_cells_per_group,
+                    max_cells_per_group=de_group_cap,
                     random_seed=random_seed,
                     filtered_gene_prefixes=filteredGenes,
                     return_metadata=True,
@@ -164,7 +212,12 @@ def run_proteinarium_job(job_id, data):
         top_n = int(data.get("top_n", 100))
         filteredGenesProteinarium = data.get("filteredGenesProteinarium", [])
         gene_selection_method = data.get("gene_selection_method", "mean")
-        max_cells_per_group = int(data.get("max_cells_per_group", 10000))
+        use_all_spots = bool(data.get("use_all_spots", False))
+        max_total_spots = None
+        if not use_all_spots:
+            max_total_spots = int(
+                data.get("max_total_spots", data.get("max_cells_per_group", 2000))
+            )
         random_seed = int(data.get("random_seed", 42))
         max_vertices = data.get("maxVerticesToRender", 50)
         meta_cluster_threshold = data.get("metaClusterThreshold", 0.8)
@@ -178,8 +231,8 @@ def run_proteinarium_job(job_id, data):
             raise ValueError("Unknown Proteinarium gene selection method.")
         if top_n < 1:
             raise ValueError("Top genes must be at least 1.")
-        if max_cells_per_group < 1:
-            raise ValueError("Maximum spots per DE group must be at least 1.")
+        if max_total_spots is not None and max_total_spots < 2:
+            raise ValueError("Maximum total DE spots must be at least 2.")
 
         if raw_cluster_map:
             barcode_to_cluster = {
@@ -210,7 +263,7 @@ def run_proteinarium_job(job_id, data):
             filteredGenesProteinarium,
             barcode_to_cluster=barcode_to_cluster,
             gene_selection_method=gene_selection_method,
-            max_cells_per_group=max_cells_per_group,
+            max_total_spots=max_total_spots,
             random_seed=random_seed,
         )
 
@@ -226,6 +279,8 @@ def run_proteinarium_job(job_id, data):
             max_path_length=max_path_length,
             repulsion_constant=repulsion_constant,
             gene_selection_method=gene_selection_method,
+            max_total_spots=max_total_spots,
+            use_all_spots=use_all_spots,
         )
 
         set_proteinarium_job(job_id, progress=30, stage="Writing Proteinarium config")

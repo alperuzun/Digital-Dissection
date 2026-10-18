@@ -441,7 +441,8 @@ methods:
             top_n: 'number of top genes per cluster'
             filteredGenesProteinarium: 'gene prefix filters to exclude'
             gene_selection_method: '"mean", "de_enriched", or "de_mixed"'
-            max_cells_per_group: 'maximum spots per group for DE-based selection'
+            max_total_spots: 'maximum total spots proportionally sampled for DE-based selection'
+            use_all_spots: 'use all selected spots instead of proportional subsampling'
             random_seed: 'subsampling seed for DE-based selection'
         - method: GET
           path: /run_proteinarium/status/<job_id>
