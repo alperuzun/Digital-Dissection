@@ -1,0 +1,44 @@
+
+cff-version: 1.2.0
+message: "If you use Digital Dissection in your research, please cite this software."
+type: software
+title: "Digital Dissection"
+abstract: "An interactive platform for exploring and analyzing spatial transcriptomics data."
+
+authors:
+  - given-names: "Mingxin"
+    family-names: "Liu"
+    affiliation: "Department of Biotechnology, Brown University, Providence, USA"
+    email: "mingxin_liu@brown.edu"
+
+  - given-names: "Andy"
+    family-names: "Le"
+    affiliation: "Legorreta Cancer Center, Brown University, Providence, RI 02903, United States; Department of Pediatric Oncology, Dana-Farber Cancer Institute and Harvard Medical School, Boston, MA 02215, USA"
+
+  - given-names: "Lauren"
+    family-names: "Chiu"
+    affiliation: "Department of Pathology and Laboratory Medicine, Brown University, Providence, USA; Brown Center for Biomedical Informatics, Brown University, Providence, RI, USA"
+
+  - given-names: "Sriya"
+    family-names: "Yalamanchili"
+    affiliation: "Department of Pathology and Laboratory Medicine, Brown University, Providence, USA"
+
+  - given-names: "Benjamin"
+    family-names: "Ahn"
+    affiliation: "Legorreta Cancer Center, Brown University, Providence, RI 02903, United States; Rhode Island Hospital, Brown University Health, Providence, USA"
+
+  - given-names: "Ece"
+    family-names: "Uzun"
+    affiliation: "Center for Clinical Cancer Informatics and Data Science, Legorreta Cancer Center, Brown University, Providence, USA; Department of Pathology and Laboratory Medicine, Brown University, Providence, USA; Rhode Island Hospital, Brown University Health, Providence, USA"
+
+  - given-names: "Alper"
+    family-names: "Uzun"
+    affiliation: "Legorreta Cancer Center, Brown University, Providence, RI 02903, United States; Center for Clinical Cancer Informatics and Data Science, Legorreta Cancer Center, Brown University, Providence, USA; Department of Pathology and Laboratory Medicine, Brown University, Providence, USA"
+
+license: "GPL-3.0-only"
+
+keywords:
+  - spatial transcriptomics
+  - bioinformatics
+  - interactive visualization
+  - computational biology
