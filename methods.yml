@@ -2,7 +2,7 @@ schema_version: 1
 
 project:
   name: Digital Dissection
-  catalog_version: 0.3.0
+  catalog_version: 1.0.0
   estimate_units:
     image: gb
     build_cache: gb
