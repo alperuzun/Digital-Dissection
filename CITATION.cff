@@ -1,6 +1,6 @@
 
 cff-version: 1.2.0
-message: "If you use Digital Dissection in your research, please cite this software."
+message: "If you use Digital Dissection in your research, please cite the preprint below."
 type: software
 title: "Digital Dissection"
 abstract: "An interactive platform for exploring and analyzing spatial transcriptomics data."
@@ -11,7 +11,7 @@ authors:
     affiliation: "Department of Biotechnology, Brown University, Providence, USA"
     email: "mingxin_liu@brown.edu"
 
-  - given-names: "Andy"
+  - given-names: "Huy"
     family-names: "Le"
     affiliation: "Legorreta Cancer Center, Brown University, Providence, RI 02903, United States; Department of Pediatric Oncology, Dana-Farber Cancer Institute and Harvard Medical School, Boston, MA 02215, USA"
 
@@ -27,13 +27,39 @@ authors:
     family-names: "Ahn"
     affiliation: "Legorreta Cancer Center, Brown University, Providence, RI 02903, United States; Rhode Island Hospital, Brown University Health, Providence, USA"
 
-  - given-names: "Ece"
-    family-names: "Uzun"
+  - given-names: "Ece Dilber"
+    family-names: "Gamsiz Uzun"
     affiliation: "Center for Clinical Cancer Informatics and Data Science, Legorreta Cancer Center, Brown University, Providence, USA; Department of Pathology and Laboratory Medicine, Brown University, Providence, USA; Rhode Island Hospital, Brown University Health, Providence, USA"
 
   - given-names: "Alper"
     family-names: "Uzun"
     affiliation: "Legorreta Cancer Center, Brown University, Providence, RI 02903, United States; Center for Clinical Cancer Informatics and Data Science, Legorreta Cancer Center, Brown University, Providence, USA; Department of Pathology and Laboratory Medicine, Brown University, Providence, USA"
+
+repository-code: https://github.com/alperuzun/Digital-Dissection
+preferred-citation:
+  type: article
+  journal: "bioRxiv"
+  status: preprint
+  title: 'Digital Dissection: An Interactive Web Tool for Spatial Transcriptomics
+    Analysis'
+  doi: 10.64898/2026.12.02.770955
+  url: https://doi.org/10.64898/2026.12.02.770955
+  year: 2026
+  authors:
+  - given-names: Mingxin
+    family-names: Liu
+  - given-names: Huy
+    family-names: Le
+  - given-names: Lauren
+    family-names: Chiu
+  - given-names: Sriya
+    family-names: Yalamanchili
+  - given-names: Benjamin
+    family-names: Ahn
+  - given-names: Ece Dilber
+    family-names: Gamsiz Uzun
+  - given-names: Alper
+    family-names: Uzun
 
 license: "GPL-3.0-only"
 

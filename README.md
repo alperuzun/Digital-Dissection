@@ -187,6 +187,12 @@ The **Chat Exploration** tab provides a conversational AI interface that sees yo
 
 ![Chat Exploration.](Webtool/documentation_screenshots/AIChat.png)
 
+## Citation
+
+If you use Digital Dissection in your research, please cite the preprint.
+
+Mingxin Liu, Huy Le, Lauren Chiu, Sriya Yalamanchili, Benjamin Ahn, Ece Dilber Gamsiz Uzun, and Alper Uzun. (2026). *Digital Dissection: An Interactive Web Tool for Spatial Transcriptomics Analysis*. bioRxiv. [doi:10.64898/2026.12.02.770955](https://doi.org/10.64898/2026.12.02.770955)
+
 ## Bugs & Suggestions
 
 **Session logs:** Session logs are stored under `data/logs/session-*`.
