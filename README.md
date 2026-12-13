@@ -1,6 +1,6 @@
 # Digital Dissection: An interactive web tool for spatial transcriptomics analysis
 
-Digital Dissection is a browser tool for analyzing Visium spatial transcriptomics data. It supports both standard Visium and Visium HD datasets, and provides a comprehensive analytical workflow covering data loading, QC, clustering, region-of-interest expression analysis, protein–protein interaction networks, drug repurposing discovery, cell-type deconvolution, and an optional AI chat interface for guided exploration.
+Digital Dissection is a browser tool for analyzing 10X Visium data. It provides a comprehensive analytical workflow covering data loading, QC, clustering, region-of-interest expression analysis, protein–protein interaction networks, drug repurposing discovery, cell-type deconvolution, and an optional AI chat interface for guided exploration.
 
 ## Requirements
 
@@ -46,7 +46,7 @@ To stop the session and clean up temporary data, click **Exit Tool** in the web 
 
 ## Data
 
-Digital Dissection takes standard 10X Visium and Visium HD outputs as input. Load your data on the default **Cluster Selection** tab in the following order:
+Digital Dissection takes 10X Visium data as input. Load your data on the default **Cluster Selection** tab in the following order:
 
 1. Histology image (High Resolution)
 2. Tissue positions file (`.csv` or `.parquet`) and scale factors JSON
